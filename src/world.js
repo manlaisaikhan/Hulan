@@ -734,6 +734,94 @@ export function createWorld(scene, T, photos, M = {}) {
     }
   }
 
+  /* ================= FIREFLIES + FALLING PETALS ================= */
+  {
+    // Шөнийн гэрэлт цохнууд: ширээ, модны эргэн тойронд зөөлөн хөвнө
+    const n = LOW ? 14 : 34;
+    const fPos = new Float32Array(n * 3);
+    const fBase = [];
+    for (let i = 0; i < n; i++) {
+      const a = rand(0, TAU);
+      const r = rand(2.4, 8.5);
+      const b = V3(Math.cos(a) * r, rand(0.35, 3.6), Math.sin(a) * r * 0.85 - 0.6);
+      fBase.push({ p: b, s: rand(0.25, 0.6), r: rand(0.3, 0.9), ph: rand(0, TAU) });
+      fPos[i * 3] = b.x;
+      fPos[i * 3 + 1] = b.y;
+      fPos[i * 3 + 2] = b.z;
+    }
+    const fGeo = new THREE.BufferGeometry();
+    fGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3));
+    const fMat = new THREE.PointsMaterial({
+      map: T.glow,
+      color: '#ffe08a',
+      size: 0.36,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation: true,
+      fog: false,
+      toneMapped: false,
+    });
+    const flies = new THREE.Points(fGeo, fMat);
+    flies.frustumCulled = false;
+    group.add(flies);
+    updaters.push((dt, t) => {
+      for (let i = 0; i < n; i++) {
+        const f = fBase[i];
+        const j = i * 3;
+        fPos[j] = f.p.x + Math.sin(t * f.s + f.ph) * f.r + Math.sin(t * f.s * 2.3 + f.ph * 2) * 0.18;
+        fPos[j + 1] = f.p.y + Math.sin(t * f.s * 1.3 + f.ph * 1.7) * 0.32 + Math.cos(t * 0.7 + f.ph) * 0.1;
+        fPos[j + 2] = f.p.z + Math.cos(t * f.s * 0.9 + f.ph) * f.r;
+      }
+      fGeo.attributes.position.needsUpdate = true;
+      fMat.opacity = 0.7 + 0.22 * Math.sin(t * 2.3);
+    });
+  }
+  {
+    // Аажмаар унаж буй цэцгийн хальс (ширээнээс гадна)
+    const n = LOW ? 8 : 18;
+    const cols = ['#ffb7cf', '#ffe1a8', '#ffd0dd', '#c9b0ff', '#fff0f5'];
+    const geo = new THREE.CircleGeometry(0.055, 6);
+    geo.scale(1, 0.55, 1);
+    const mats = cols.map(
+      (c) =>
+        new THREE.MeshBasicMaterial({
+          color: c,
+          transparent: true,
+          opacity: 0.92,
+          side: THREE.DoubleSide,
+          fog: false,
+          toneMapped: false,
+        })
+    );
+    const petals = [];
+    const spawn = (m, high) => {
+      const a = rand(0, TAU);
+      const r = rand(3.1, 8.2);
+      m.position.set(Math.cos(a) * r, high ? rand(5.5, 8.5) : rand(0.8, 8), Math.sin(a) * r * 0.8 - 0.5);
+    };
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Mesh(geo, mats[i % mats.length]);
+      spawn(m, false);
+      m.rotation.set(rand(0, TAU), rand(0, TAU), rand(0, TAU));
+      m.userData.fall = { v: rand(0.28, 0.55), f: rand(0.5, 1.1), rx: rand(0.6, 1.6), rz: rand(0.5, 1.4), ph: rand(0, TAU) };
+      petals.push(m);
+      group.add(m);
+    }
+    updaters.push((dt, t) => {
+      for (const m of petals) {
+        const f = m.userData.fall;
+        m.position.y -= f.v * dt;
+        m.position.x += Math.sin(t * f.f + f.ph) * 0.38 * dt;
+        m.position.z += Math.cos(t * f.f * 0.8 + f.ph) * 0.3 * dt;
+        m.rotation.x += f.rx * dt;
+        m.rotation.y += f.rz * dt;
+        if (m.position.y < 0.03) spawn(m, true);
+      }
+    });
+  }
+
   /* ================= BIG GREEN TREE ================= */
   const treeMat = std('#5a3a2a', { flatShading: true });
   const tree = new THREE.Group();
@@ -1168,7 +1256,7 @@ export function createWorld(scene, T, photos, M = {}) {
     });
     return true;
   }
-  const letterEntry = addInteractive(env, { kind: 'letter', hoverScale: 1.06 });
+  const letterEntry = addInteractive(env, { kind: 'letter', hoverScale: 1.06, label: 'Хайрын захидал' });
 
 
   /* ---------- calendar: 12 сарын 31 (дарвал хуудас эргэнэ) ---------- */
@@ -1289,7 +1377,7 @@ export function createWorld(scene, T, photos, M = {}) {
     });
     return true;
   }
-  addInteractive(cal, { kind: 'calendar', hoverScale: 1.06 });
+  addInteractive(cal, { kind: 'calendar', hoverScale: 1.06, label: 'Ойн хуанли' });
 
   /* ---------- tea cups ---------- */
   for (const [cx, cz] of [[-1.2, 0.62], [-1.08, 0.68]]) {
@@ -1333,7 +1421,7 @@ export function createWorld(scene, T, photos, M = {}) {
     btn.position.set(0.1, 0.21, 0);
     camRoot.add(btn);
   }
-  addInteractive(camRoot, { kind: 'camera', hoverScale: 1.1 });
+  addInteractive(camRoot, { kind: 'camera', hoverScale: 1.1, label: 'Instant камер' });
   // Камерын flash (дарвал анивчина)
   const camFlash = new THREE.Sprite(
     new THREE.SpriteMaterial({
@@ -1427,7 +1515,7 @@ export function createWorld(scene, T, photos, M = {}) {
   casGlass.rotation.x = -Math.PI / 2;
   casGlass.position.set(0, casTop + 0.026, 0.01);
   cassette.add(casGlass);
-  addInteractive(cassette, { kind: 'cassette', hoverScale: 1.08 });
+  addInteractive(cassette, { kind: 'cassette', hoverScale: 1.08, label: 'Дурсамжийн дуу' });
   let cassetteSpin = false;
   let cassetteSpinNow = 0;
   function setCassetteSpin(on) {
@@ -1713,7 +1801,7 @@ export function createWorld(scene, T, photos, M = {}) {
     ballOn = true;
     ballT = 1;
   }
-  addInteractive(ball, { kind: 'ball', hoverScale: 1.08 });
+  addInteractive(ball, { kind: 'ball', hoverScale: 1.08, label: 'Шидэт бөмбөлөг' });
 
 
   /* ================= PHOTO GALLERY (polaroid) ================= */
@@ -1799,6 +1887,7 @@ export function createWorld(scene, T, photos, M = {}) {
       glowMat: pf.frameMat,
       anchor: pf.group,
       frameH,
+      label: 'Дурсамж',
     });
     photoEntries[pi] = entry;
     group.add(root);

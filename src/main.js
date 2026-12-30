@@ -49,6 +49,12 @@ const letterBody = $('letter-body');
 const letterSheet = $('letter-sheet');
 const calLayer = $('cal-layer');
 const calCaption = $('cal-caption');
+const hintEl = $('hint');
+
+// Объект дээр хулгана очиход гарч ирэх жижиг шошго
+const hoverTag = document.createElement('div');
+hoverTag.id = 'hover-tag';
+document.body.appendChild(hoverTag);
 
 /* ================= STATE ================= */
 let entered = false;
@@ -60,6 +66,9 @@ let state = 'welcome'; // welcome | exploring | photo | letter | calendar | came
 let busy = false;
 let finaleTimer = 0;
 let goStationRef = null;
+let hintTimer = 0;
+let ptrX = -999;
+let ptrY = -999;
 const music = createMusic(SONG.tracks);
 
 const photoView = { index: 0, entry: null, phase: 'idle', hidden: [] };
@@ -382,7 +391,9 @@ async function boot() {
 
   /* ---------- renderer ---------- */
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // Утас дээр 1.5 дахин бага нягтрал → хөдөлгөөн жигд
+  const dprCap = () => (window.innerWidth < 760 ? 1.5 : 2);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap()));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -549,13 +560,15 @@ async function boot() {
     const closeup = toP.distanceTo(toT) < 3.4;
     const fov0 = camera.fov;
     const fov1 = baseFov - (closeup ? 3 : 0);
+    // Нислэгийн дунд линз бага зэрэг "амьсгална" → амьд мэдрэмж
+    const pulse = dist > 2.0 ? Math.min(3.6, 0.8 + dist * 0.22) : 0.8;
 
     camTween = tween({
       duration: dur,
       onUpdate: (v) => {
         curve.getPoint(v, camera.position);
         tCurve.getPoint(v, controls.target);
-        camera.fov = fov0 + (fov1 - fov0) * v;
+        camera.fov = fov0 + (fov1 - fov0) * v + Math.sin(v * Math.PI) * pulse;
         camera.updateProjectionMatrix();
         camera.lookAt(controls.target);
       },
@@ -612,6 +625,9 @@ async function boot() {
     state = 'exploring';
     cover.classList.add('hide');
     if (withMusic) setMusic(true);
+    hintEl.classList.remove('hide');
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => hintEl.classList.add('hide'), 9000);
     goStation(0, 3.8);
   }
   $('enter').addEventListener('click', () => enter(true));
@@ -965,6 +981,7 @@ async function boot() {
   /* ---------- entry click ---------- */
   function onEntryClick(entry) {
     if (state !== 'exploring' || busy || !modal.hidden) return;
+    hintEl.classList.add('hide');
     if (entry.kind === 'photo') {
       openPhotoView(entry.index);
     } else if (entry.kind === 'letter') {
@@ -1010,13 +1027,30 @@ async function boot() {
   let down = null;
   canvas.addEventListener('pointerdown', (e) => {
     down = { x: e.clientX, y: e.clientY, t: performance.now() };
+    ptrX = e.clientX;
+    ptrY = e.clientY;
   });
   canvas.addEventListener('pointerup', (e) => {
     if (!down) return;
-    const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+    const dx = e.clientX - down.x;
+    const dy = e.clientY - down.y;
+    const moved = Math.hypot(dx, dy);
     const held = performance.now() - down.t;
     down = null;
-    if (moved > 8 || held > 700 || !entered || !modal.hidden) return;
+    if (!entered || !modal.hidden) return;
+    // Зургийг хажуу тийш шударч солих
+    if (
+      state === 'photo' &&
+      photoView.phase === 'view' &&
+      !busy &&
+      held < 800 &&
+      Math.abs(dx) > 44 &&
+      Math.abs(dx) > Math.abs(dy) * 1.4
+    ) {
+      stepPhoto(dx < 0 ? 1 : -1);
+      return;
+    }
+    if (moved > 8 || held > 700) return;
     // Гад талд дарахад хаагдана / буцаана
     if (state !== 'exploring') {
       if (busy) return;
@@ -1024,6 +1058,7 @@ async function boot() {
       else if (state === 'calendar') closeCalendarScene();
       else if (state === 'camera') closeCameraScene();
       else if (state === 'ball') exitBall();
+      else if (state === 'photo') closeViewer();
       return;
     }
     if (busy) return;
@@ -1032,6 +1067,8 @@ async function boot() {
     if (entry) onEntryClick(entry);
   });
   canvas.addEventListener('pointermove', (e) => {
+    ptrX = e.clientX;
+    ptrY = e.clientY;
     setPointer(e);
   });
   canvas.addEventListener('pointerleave', () => {
@@ -1181,7 +1218,7 @@ async function boot() {
     camera.aspect = aspect;
     camera.fov = aspect < 0.8 ? 52 : 44;
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap()));
     renderer.setSize(w, h);
     resizeBlur();
     if (photoView.phase === 'view') placeViewerInFront();
@@ -1222,6 +1259,13 @@ async function boot() {
       hovered = canHover ? pick() : null;
       canvas.classList.toggle('pointing', !!hovered);
       for (const e of world.interactives) e.hovering = e === hovered;
+      if (hovered && hovered.label && canHover && ptrX > -100) {
+        hoverTag.textContent = hovered.label;
+        hoverTag.style.transform = `translate(${Math.min(ptrX, window.innerWidth - 190)}px, ${ptrY}px)`;
+        hoverTag.classList.add('show');
+      } else {
+        hoverTag.classList.remove('show');
+      }
     }
 
     renderToScreen();

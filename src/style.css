@@ -1657,3 +1657,73 @@ body.cinema .topbar {
 .letter-sheet {
   opacity: 1;
 }
+
+/* ================= reel 3: hover label, press feedback, hint ================= */
+#hover-tag {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 13;
+  margin: 18px 0 0 16px;
+  padding: 6px 16px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 143, 176, 0.4);
+  background: rgba(16, 12, 34, 0.62);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-family: var(--font-hand);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--cream);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  will-change: transform, opacity;
+}
+#hover-tag.show {
+  opacity: 1;
+}
+
+.btn-primary:active {
+  transform: translateY(0) scale(0.95);
+}
+.btn-ghost:active,
+.pill:active,
+.icon-btn:active,
+.nav-arrow:active,
+.dot:active {
+  transform: scale(0.92);
+}
+.viewer-close:active {
+  transform: scale(0.92);
+}
+.viewer-arrow:active {
+  transform: translateY(-50%) scale(0.92);
+}
+
+.hint {
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(16, 12, 34, 0.5);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: rgba(255, 246, 238, 0.78);
+}
+
+@media (max-width: 760px) {
+  .hint {
+    display: block;
+    right: auto;
+    left: 50%;
+    bottom: 78px;
+    transform: translateX(-50%);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  #hover-tag {
+    display: none;
+  }
+}
