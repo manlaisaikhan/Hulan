@@ -258,6 +258,35 @@ export function skyNameTexture(name, sub) {
   return tex(c);
 }
 
+export function bookCoverTexture() {
+  const W = 512;
+  const H = 360;
+  const [c, ctx] = cvs(W, H);
+  const g = ctx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, '#ee6c90');
+  g.addColorStop(1, '#c93f6c');
+  ctx.fillStyle = g;
+  rr(ctx, 0, 0, W, H, 18);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,236,210,0.55)';
+  ctx.lineWidth = 5;
+  rr(ctx, 18, 18, W - 36, H - 36, 12);
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff3df';
+  ctx.shadowColor = 'rgba(80,10,30,0.5)';
+  ctx.shadowBlur = 10;
+  ctx.font = '700 104px Caveat, cursive';
+  ctx.fillText('Бидний', W / 2, 132);
+  ctx.fillText('дурсамж', W / 2, 232);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#ffe1ec';
+  ctx.font = '600 36px Caveat, cursive';
+  ctx.fillText('♥ 20 · 11 ♥', W / 2, 306);
+  return tex(c);
+}
+
 export function createTextures() {
   return {
     glow: glowTexture(),
@@ -267,6 +296,7 @@ export function createTextures() {
     gingham: ginghamTextures(),
     calendar: calendarTexture(),
     letter: letterTexture(),
+    bookCover: bookCoverTexture(),
     polaroid: (img, label, zoom) => polaroidTexture(img, label, zoom),
   };
 }

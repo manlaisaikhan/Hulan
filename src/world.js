@@ -1,19 +1,22 @@
 import * as THREE from 'three';
-import { tween, easeOutCubic } from './tween.js';
+import { tween, easeOutCubic, easeInOutCubic } from './tween.js';
 
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a);
 const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.88, metalness: 0, ...extra });
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
-export function createWorld(scene, T, photos) {
+export function createWorld(scene, T, photos, M = {}) {
   const interactives = [];
   const updaters = [];
   const group = new THREE.Group();
   scene.add(group);
+  const LOW = window.innerWidth < 760;
+  const MID = window.innerWidth < 1000;
 
   /* ================= LIGHTS ================= */
-  scene.add(new THREE.HemisphereLight('#8a96ea', '#3a2244', 1.1));
+  const hemi = new THREE.HemisphereLight('#8a96ea', '#3a2244', 1.1);
+  scene.add(hemi);
 
   const moonLight = new THREE.DirectionalLight('#b8c4ff', 1.35);
   moonLight.position.set(-7, 15, 7);
@@ -60,6 +63,37 @@ export function createWorld(scene, T, photos) {
     });
     interactives.push(entry);
     return entry;
+  }
+
+  /* ================= GLB MODELS ================= */
+  const has = (n) => !!(M && M[n]);
+
+  // Моделийг өгөгдсөн хэмжээнд тааруулж, доод төвийг (0,0,0) болгоно.
+  function model(name, { size = 1, mode = 'height' } = {}) {
+    const src = M && M[name];
+    if (!src) return null;
+    const obj = src.clone(true);
+    obj.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
+    const wrap = new THREE.Group();
+    wrap.add(obj);
+    obj.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(obj);
+    const sz = box.getSize(new THREE.Vector3());
+    const dim = mode === 'max' ? Math.max(sz.x, sz.y, sz.z) : sz.y;
+    const s = size / (dim || 1);
+    obj.scale.multiplyScalar(s);
+    obj.updateMatrixWorld(true);
+    const box2 = new THREE.Box3().setFromObject(obj);
+    const c = box2.getCenter(new THREE.Vector3());
+    obj.position.x -= c.x;
+    obj.position.z -= c.z;
+    obj.position.y -= box2.min.y;
+    return wrap;
   }
 
   /* ================= SKY ================= */
@@ -158,12 +192,23 @@ export function createWorld(scene, T, photos) {
     starMat.uniforms.uTime.value = t;
   });
 
-  // ---- moon ----
-  const moon = new THREE.Mesh(
-    new THREE.SphereGeometry(4.2, 24, 16),
-    new THREE.MeshBasicMaterial({ color: '#fff3d6', fog: false })
-  );
-  moon.position.set(26, 34, -66);
+  // ---- moon (GLB, байхгүй бол бөмбөрцөг) ----
+  const moonPos = V3(26, 34, -66);
+  let moon = model('moon', { size: 8.4, mode: 'max' });
+  if (moon) {
+    moon.traverse((o) => {
+      if (o.isMesh) {
+        o.material = new THREE.MeshBasicMaterial({ color: '#fff3d6', fog: false, toneMapped: false });
+        o.castShadow = false;
+      }
+    });
+  } else {
+    moon = new THREE.Mesh(
+      new THREE.SphereGeometry(4.2, 24, 16),
+      new THREE.MeshBasicMaterial({ color: '#fff3d6', fog: false })
+    );
+  }
+  moon.position.copy(moonPos);
   group.add(moon);
   const moonGlow = new THREE.Sprite(
     new THREE.SpriteMaterial({
@@ -181,28 +226,58 @@ export function createWorld(scene, T, photos) {
   moonGlow.scale.setScalar(36);
   group.add(moonGlow);
 
-  // ---- clouds ----
+  // ---- clouds (GLB, байхгүй бол sprite) ----
   const clouds = [];
   const cloudTones = ['#ff9cc4', '#d98cff', '#ff86b4', '#b58cff'];
-  for (let i = 0; i < 8; i++) {
-    const sp = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: T.cloud,
-        color: cloudTones[i % cloudTones.length],
-        transparent: true,
-        opacity: rand(0.28, 0.48),
-        depthWrite: false,
-        fog: false,
-        toneMapped: false,
-      })
-    );
-    const p = V3(rand(-80, 80), rand(8, 26), rand(-92, -60));
-    sp.position.copy(p);
-    const w = rand(30, 52);
-    sp.scale.set(w, w * rand(0.32, 0.45), 1);
-    sp.userData.speed = rand(0.15, 0.45);
-    group.add(sp);
-    clouds.push(sp);
+  if (has('clouds')) {
+    const cloudSrc = model('clouds', { size: 1, mode: 'max' });
+    const n = LOW ? 5 : 9;
+    for (let i = 0; i < n; i++) {
+      const cl = new THREE.Group();
+      const body = cloudSrc.clone(true);
+      body.traverse((o) => {
+        if (o.isMesh) {
+          o.material = new THREE.MeshBasicMaterial({
+            color: cloudTones[i % cloudTones.length],
+            transparent: true,
+            opacity: rand(0.42, 0.72),
+            depthWrite: false,
+            fog: false,
+            toneMapped: false,
+          });
+          o.castShadow = false;
+          o.receiveShadow = false;
+        }
+      });
+      cl.add(body);
+      const w = rand(24, 44);
+      cl.scale.set(w, w * rand(0.36, 0.52), w);
+      cl.position.set(rand(-72, 72), rand(16, 31), rand(-92, -66));
+      cl.userData.speed = rand(0.15, 0.45);
+      group.add(cl);
+      clouds.push(cl);
+    }
+  } else {
+    for (let i = 0; i < 8; i++) {
+      const sp = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: T.cloud,
+          color: cloudTones[i % cloudTones.length],
+          transparent: true,
+          opacity: rand(0.28, 0.48),
+          depthWrite: false,
+          fog: false,
+          toneMapped: false,
+        })
+      );
+      const p = V3(rand(-80, 80), rand(8, 26), rand(-92, -60));
+      sp.position.copy(p);
+      const w = rand(30, 52);
+      sp.scale.set(w, w * rand(0.32, 0.45), 1);
+      sp.userData.speed = rand(0.15, 0.45);
+      group.add(sp);
+      clouds.push(sp);
+    }
   }
   updaters.push((dt) => {
     for (const cl of clouds) {
@@ -214,19 +289,61 @@ export function createWorld(scene, T, photos) {
   // ---- heart + name in the sky ----
   const skyGroup = new THREE.Group();
   skyGroup.position.set(0, 14.0, -52);
-  const heart = new THREE.Sprite(
+  let heart = null;
+  let heartMesh = false;
+  let heartBase = null;
+  if (has('heart')) {
+    heart = model('heart', { size: 7.6, mode: 'max' });
+    heart.traverse((o) => {
+      if (o.isMesh) {
+        o.material = new THREE.MeshStandardMaterial({
+          color: '#ff5a8c',
+          emissive: '#ff3f7d',
+          emissiveIntensity: 1.5,
+          roughness: 0.35,
+          metalness: 0,
+          fog: false,
+          toneMapped: false,
+        });
+        o.castShadow = false;
+        o.receiveShadow = false;
+      }
+    });
+    heartMesh = true;
+    heart.position.y = 2.4;
+    heart.rotation.set(0.08, 0.22, -0.06);
+  } else {
+    heart = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: T.heart,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        fog: false,
+        toneMapped: false,
+      })
+    );
+    heart.scale.set(23, 23, 1);
+    heart.position.y = 0.7;
+  }
+  heartBase = heart.scale.clone();
+  skyGroup.add(heart);
+  // зүрхний ард зөөлөн гэрэл
+  const heartGlow = new THREE.Sprite(
     new THREE.SpriteMaterial({
-      map: T.heart,
+      map: T.glow,
+      color: '#ff6f9f',
       transparent: true,
+      opacity: heartMesh ? 0.4 : 0.22,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       fog: false,
       toneMapped: false,
     })
   );
-  heart.scale.set(23, 23, 1);
-  heart.position.y = 0.7;
-  skyGroup.add(heart);
+  heartGlow.scale.set(30, 30, 1);
+  heartGlow.position.set(0, 1.4, -1.2);
+  skyGroup.add(heartGlow);
   const nameSprite = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: T.skyName,
@@ -237,13 +354,22 @@ export function createWorld(scene, T, photos) {
     })
   );
   nameSprite.scale.set(26, 9.2, 1);
-  nameSprite.position.y = -9.6;
+  nameSprite.position.y = -5.6;
   skyGroup.add(nameSprite);
   group.add(skyGroup);
   updaters.push((dt, t) => {
     const s = 1 + Math.sin(t * 1.4) * 0.03;
-    heart.scale.set(23 * s, 23 * s, 1);
-    heart.material.opacity = 0.86 + Math.sin(t * 1.4) * 0.1;
+    if (heartMesh) {
+      heart.scale.set(heartBase.x * s, heartBase.y * s, heartBase.z * s);
+      heart.rotation.y = 0.22 + Math.sin(t * 0.55) * 0.16;
+      heart.traverse((o) => {
+        if (o.isMesh) o.material.emissiveIntensity = 1.35 + Math.sin(t * 1.4) * 0.3;
+      });
+    } else {
+      heart.scale.set(23 * s, 23 * s, 1);
+      heart.material.opacity = 0.86 + Math.sin(t * 1.4) * 0.1;
+    }
+    heartGlow.material.opacity = (heartMesh ? 0.34 : 0.2) + Math.sin(t * 1.4) * 0.06;
   });
   const resizeSky = () => {
     const a = window.innerWidth / window.innerHeight;
@@ -260,10 +386,10 @@ export function createWorld(scene, T, photos) {
   ground.receiveShadow = true;
   group.add(ground);
 
-  // grass tufts
+  // grass tufts (алслагдсан хэсэгт; ойрхон хэсэгт GLB grass patch)
   {
-    const count = 900;
-    const geo = new THREE.ConeGeometry(0.08, 0.55, 4);
+    const count = LOW ? 300 : 700;
+    const geo = new THREE.ConeGeometry(0.07, 0.5, 4);
     const mat = std('#2a6a3e', { flatShading: true });
     const grass = new THREE.InstancedMesh(geo, mat, count);
     const dummy = new THREE.Object3D();
@@ -271,16 +397,16 @@ export function createWorld(scene, T, photos) {
     for (let i = 0; i < count; i++) {
       let x, z;
       do {
-        x = rand(-30, 30);
-        z = rand(-26, 22);
-      } while (Math.abs(x) < 3 && Math.abs(z) < 2.4);
-      const sy = rand(0.6, 1.7);
-      dummy.position.set(x, 0.275 * sy, z);
+        x = rand(-32, 32);
+        z = rand(-28, 16);
+      } while (Math.hypot(x, z + 0.5) < 9.5 || (Math.abs(x) < 2.2 && Math.abs(z) < 4));
+      const sy = rand(0.7, 1.5);
+      dummy.position.set(x, 0.25 * sy, z);
       dummy.rotation.set(rand(-0.12, 0.12), rand(0, TAU), rand(-0.12, 0.12));
-      dummy.scale.set(rand(0.7, 1.5), sy, 1);
+      dummy.scale.set(rand(0.7, 1.4), sy, 1);
       dummy.updateMatrix();
       grass.setMatrixAt(i, dummy.matrix);
-      col.setHSL(rand(0.3, 0.38), rand(0.35, 0.55), rand(0.2, 0.36));
+      col.setHSL(rand(0.3, 0.38), rand(0.35, 0.5), rand(0.16, 0.3));
       grass.setColorAt(i, col);
     }
     grass.instanceMatrix.needsUpdate = true;
@@ -306,9 +432,81 @@ export function createWorld(scene, T, photos) {
     }
     return g;
   }
-  [[-11.5, -9, 7.5], [-8.2, -13.5, 9], [9.5, -11.5, 8.2], [13.8, -5, 6.5], [-14.5, -3, 8.5], [6, -17, 10], [-18, 3, 7], [16, 4.5, 7.5], [6.4, -14.5, 6.2], [-6.5, -18, 9.5]].forEach(([x, z, h]) =>
-    group.add(pine(x, z, h))
-  );
+  const pineSpots = [[-12, -12, 8], [-8.5, -16, 9], [10.5, -13.5, 8.5], [15.5, -9, 7], [-16.5, -8, 8.5], [6, -19, 10], [-20, -3, 8], [20, -2, 8.5], [7, -17, 6.2], [-7, -20, 9.5]];
+  const usePineModel = has('pines');
+  pineSpots.forEach(([x, z, h], i) => {
+    if (usePineModel && !(LOW && i > 6)) {
+      const t = model('pines', { size: h * 0.55 });
+      t.position.set(x, 0, z);
+      t.rotation.y = rand(0, TAU);
+      t.traverse((o) => {
+        if (o.isMesh) {
+          o.castShadow = false;
+          o.material = o.material.clone();
+          o.material.color.multiplyScalar(0.45);
+          o.material.roughness = 1;
+          o.material.metalness = 0;
+        }
+      });
+      group.add(t);
+    } else if (!usePineModel) {
+      group.add(pine(x, z, h));
+    }
+  });
+
+  // GLB: том мод (шөнийн цэцэрлэгийн гол чимэглэл)
+  if (has('bigTree')) {
+    const bt = model('bigTree', { size: 9.4 });
+    bt.position.set(8.8, 0, -9.4);
+    bt.rotation.y = 0.7;
+    bt.traverse((o) => {
+      if (o.isMesh) o.castShadow = !MID;
+    });
+    group.add(bt);
+  }
+  // GLB: жижиг моднууд
+  if (has('tree')) {
+    [[-10.4, 1.4, 4.6, 0.3], [10.8, 2.4, 5.2, 1.9], [-13.6, -5.6, 5.8, 3.4], [6.6, -15.5, 6.0, 0.9]].forEach(([x, z, h, r], i) => {
+      if (LOW && i > 1) return;
+      const t = model('tree', { size: h });
+      t.position.set(x, 0, z);
+      t.rotation.y = r;
+      group.add(t);
+    });
+  }
+  // GLB: цэцэгтэй бут
+  if (has('bush')) {
+    const spots = [[-3.3, -2.0], [2.5, -1.3], [-6.3, -0.3], [4.7, -3.6], [-1.7, 2.7], [3.7, 2.7], [-4.5, 2.2], [6.7, 0.9], [-8.3, -2.8], [1.3, -5.4], [5.4, 1.2], [-2.6, -5.2]];
+    spots.forEach(([x, z], i) => {
+      if (LOW && i > 6) return;
+      const b = model('bush', { size: rand(0.8, 1.3) });
+      b.position.set(x, 0, z);
+      b.rotation.y = rand(0, TAU);
+      b.traverse((o) => {
+        if (o.isMesh) o.castShadow = false;
+      });
+      group.add(b);
+    });
+  }
+  // GLB: өвсний ширхэг (ширээний эргэн тойронд)
+  if (has('grass')) {
+    const n = LOW ? 7 : 16;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU + 0.4;
+      const r = 3.3 + (i % 3) * 1.5;
+      const gp = model('grass', { size: 2.3, mode: 'max' });
+      gp.position.set(Math.cos(a) * r, 0, Math.sin(a) * r * 0.82 - 0.7);
+      gp.rotation.y = rand(0, TAU);
+      gp.traverse((o) => {
+        if (o.isMesh) {
+          o.castShadow = false;
+          o.material = o.material.clone();
+          o.material.side = THREE.DoubleSide;
+        }
+      });
+      group.add(gp);
+    }
+  }
 
   // pink blossom trees (алслагдсан, гоёл чимэглэл)
   function blossom(x, z, h, tone) {
@@ -716,9 +914,10 @@ export function createWorld(scene, T, photos) {
   );
   calPage.position.set(0, 0.355, 0.0145);
   cal.add(calPage);
+  addInteractive(cal, { kind: 'calendar', hoverScale: 1.08 });
 
   /* ---------- tea cups ---------- */
-  for (const [cx, cz] of [[0.5, 0.42], [0.62, 0.3]]) {
+  for (const [cx, cz] of [[0.18, 0.6], [0.3, 0.66]]) {
     const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.042, 0.12, 12), std('#fff1dc', { roughness: 0.45 }));
     cup.position.set(cx, TOP + 0.06, cz);
     cup.castShadow = true;
@@ -727,6 +926,172 @@ export function createWorld(scene, T, photos) {
     tea.position.set(cx, TOP + 0.116, cz);
     table.add(tea);
   }
+
+  /* ---------- instant camera (GLB) ---------- */
+  if (has('camera')) {
+    const cam = model('camera', { size: 0.38, mode: 'max' });
+    cam.position.set(0.62, TOP, 0.5);
+    cam.rotation.y = 0.35;
+    // Models are dark: lift near-black materials so shape reads at night
+    cam.traverse((o) => {
+      if (o.isMesh && o.material && o.material.color) {
+        o.material = o.material.clone();
+        const c = o.material.color;
+        const l = c.r * 0.3 + c.g * 0.6 + c.b * 0.1;
+        if (l < 0.22) c.setRGB(0.5, 0.4, 0.48);
+        o.material.roughness = 0.65;
+      }
+    });
+    table.add(cam);
+    addInteractive(cam, { kind: 'camera', hoverScale: 1.1 });
+  } else {
+    const cam = new THREE.Group();
+    cam.position.set(0.62, TOP, 0.5);
+    const cb = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.16), std('#f3b7c8', { roughness: 0.5 }));
+    cb.position.y = 0.1;
+    cb.castShadow = true;
+    cam.add(cb);
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.08, 16), std('#3a2a36', { roughness: 0.4 }));
+    lens.rotation.x = Math.PI / 2;
+    lens.position.set(0, 0.1, 0.11);
+    cam.add(lens);
+    const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.03, 10), std('#e9567d'));
+    btn.position.set(0.1, 0.21, 0);
+    cam.add(btn);
+    table.add(cam);
+    addInteractive(cam, { kind: 'camera', hoverScale: 1.1 });
+  }
+
+  /* ---------- cassette player (GLB, Jason Toff) ---------- */
+  if (has('cassette')) {
+    const cas = model('cassette', { size: 0.4, mode: 'max' });
+    cas.position.set(0.38, TOP, -0.5);
+    cas.rotation.y = 0.2;
+    table.add(cas);
+    addInteractive(cas, { kind: 'cassette', hoverScale: 1.08 });
+  } else {
+    const cas = new THREE.Group();
+    cas.position.set(0.38, TOP, -0.5);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.07, 0.22), std('#f3b7c8', { roughness: 0.5 }));
+    body.position.y = 0.035;
+    body.castShadow = true;
+    cas.add(body);
+    for (const sx of [-0.08, 0.08]) {
+      const spool = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.02, 12), std('#3a2a36'));
+      spool.position.set(sx, 0.075, 0);
+      cas.add(spool);
+    }
+    table.add(cas);
+    addInteractive(cas, { kind: 'cassette', hoverScale: 1.08 });
+  }
+
+  /* ---------- extra present (GLB) ---------- */
+  if (has('present')) {
+    const pr = model('present', { size: 0.34 });
+    pr.position.set(0.95, TOP, -0.42);
+    pr.rotation.y = 0.4;
+    table.add(pr);
+  }
+
+  /* ---------- glass jar (GLB) + галнуур ---------- */
+  if (has('jar')) {
+    const jar = model('jar', { size: 0.32 });
+    jar.position.set(-1.38, TOP, 0.44);
+    jar.traverse((o) => {
+      if (o.isMesh) o.castShadow = false;
+    });
+    table.add(jar);
+    for (let i = 0; i < 3; i++) {
+      const jg = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: T.glow,
+          color: '#ffd08a',
+          transparent: true,
+          opacity: 0.85,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          toneMapped: false,
+        })
+      );
+      jg.position.set(-1.38 + (i - 1) * 0.05, TOP + 0.1 + (i % 2) * 0.05, 0.44 + ((i % 2) - 0.5) * 0.06);
+      jg.scale.setScalar(0.2);
+      table.add(jg);
+      updaters.push((dt, t) => {
+        jg.material.opacity = 0.55 + 0.35 * Math.sin(t * 2.2 + i * 2.1);
+      });
+    }
+  }
+
+  /* ---------- empty picture frame (GLB) + зураг ---------- */
+  if (has('frame')) {
+    const fr = model('frame', { size: 0.5, mode: 'max' });
+    fr.position.set(1.36, TOP, -0.3);
+    fr.rotation.y = -0.5;
+    table.add(fr);
+  }
+
+  /* ---------- memory book (3D, нээгддэг) ---------- */
+  const book = new THREE.Group();
+  book.position.set(-0.42, TOP, 0.5);
+  book.rotation.y = 0.22;
+  table.add(book);
+  const bookCoverMat = std('#e9567d', { roughness: 0.6, emissive: '#3a0f1e', emissiveIntensity: 0.3 });
+  const bookPageMat = std('#fff3df', { roughness: 0.9 });
+  const bookBack = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.025, 0.44), bookCoverMat);
+  bookBack.position.set(0, 0.0125, 0);
+  bookBack.castShadow = true;
+  book.add(bookBack);
+  const bookPagesMesh = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.075, 0.4), bookPageMat);
+  bookPagesMesh.position.set(0.015, 0.0625, 0);
+  bookPagesMesh.castShadow = true;
+  book.add(bookPagesMesh);
+  const bookSpine = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.12, 0.44), bookCoverMat);
+  bookSpine.position.set(-0.27, 0.06, 0);
+  book.add(bookSpine);
+  const bookLid = new THREE.Group();
+  bookLid.position.set(-0.27, 0.105, 0);
+  book.add(bookLid);
+  const bookLidMesh = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.026, 0.44), bookCoverMat);
+  bookLidMesh.position.set(0.28, 0.013, 0);
+  bookLidMesh.castShadow = true;
+  bookLid.add(bookLidMesh);
+  const bookLabel = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.5, 0.36),
+    std('#ffffff', {
+      map: T.bookCover,
+      roughness: 0.75,
+      emissive: '#ffffff',
+      emissiveMap: T.bookCover,
+      emissiveIntensity: 0.3,
+      side: THREE.DoubleSide,
+    })
+  );
+  bookLabel.rotation.x = -Math.PI / 2;
+  bookLabel.position.set(0.28, 0.028, 0);
+  bookLid.add(bookLabel);
+  // дээд хуудас (номын цаас)
+  const topPage = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.5, 0.37),
+    std('#fff6e6', { roughness: 0.95, side: THREE.DoubleSide, emissive: '#4a3a2a', emissiveIntensity: 0.25 })
+  );
+  topPage.rotation.x = -Math.PI / 2;
+  topPage.position.set(0.015, 0.1015, 0);
+  book.add(topPage);
+  let bookOpened = false;
+  function openBook() {
+    if (bookOpened) return false;
+    bookOpened = true;
+    tween({
+      duration: 1.15,
+      ease: easeOutCubic,
+      onUpdate: (k) => {
+        bookLid.rotation.z = k * 2.25;
+        bookLid.position.y = 0.105 + Math.sin(k * Math.PI) * 0.05;
+      },
+    });
+    return true;
+  }
+  addInteractive(book, { kind: 'book', hoverScale: 1.06 });
 
   /* ================= PHOTO GARLAND ================= */
   const garland = quad([-6.2, 3.58, -2.96], [-2.9, 3.74, -2.76], 0.5);
@@ -835,13 +1200,165 @@ export function createWorld(scene, T, photos) {
         arr[i * 3 + 2] = b.z + Math.cos(t * b.s * 0.8 + b.p) * 0.8;
       }
       geo.attributes.position.needsUpdate = true;
-      mat.opacity = 0.62 + 0.2 * Math.sin(t * 1.7);
+      mat.opacity = (0.62 + 0.2 * Math.sin(t * 1.7)) * (1 - 0.55 * dimNow);
     });
+  }
+
+  /* ================= FIREWORKS + FINAL ================= */
+  const fwMax = LOW ? 600 : 1300;
+  const fwPos = new Float32Array(fwMax * 3);
+  const fwCol = new Float32Array(fwMax * 3);
+  const fwAlpha = new Float32Array(fwMax);
+  const fwSize = new Float32Array(fwMax);
+  const fwVel = new Float32Array(fwMax * 3);
+  const fwLife = new Float32Array(fwMax);
+  const fwMaxLife = new Float32Array(fwMax);
+  let fwCursor = 0;
+  const fwGeo = new THREE.BufferGeometry();
+  fwGeo.setAttribute('position', new THREE.BufferAttribute(fwPos, 3));
+  fwGeo.setAttribute('aColor', new THREE.BufferAttribute(fwCol, 3));
+  fwGeo.setAttribute('aAlpha', new THREE.BufferAttribute(fwAlpha, 1));
+  fwGeo.setAttribute('aSize', new THREE.BufferAttribute(fwSize, 1));
+  const fwMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: { uPx: { value: Math.min(window.devicePixelRatio || 1, 2) } },
+    vertexShader: `
+      attribute vec3 aColor;
+      attribute float aAlpha;
+      attribute float aSize;
+      uniform float uPx;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = aSize * uPx * (420.0 / max(1.0, -mv.z));
+        vColor = aColor;
+        vAlpha = aAlpha;
+      }`,
+    fragmentShader: `
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        float d = length(gl_PointCoord - 0.5);
+        float a = smoothstep(0.5, 0.0, d);
+        gl_FragColor = vec4(vColor * (0.7 + 0.7 * a), a * vAlpha);
+      }`,
+  });
+  const fwPoints = new THREE.Points(fwGeo, fwMat);
+  fwPoints.frustumCulled = false;
+  fwPoints.visible = false;
+  fwPoints.renderOrder = 2;
+  group.add(fwPoints);
+  const fwPalette = ['#ffd98c', '#ff8fb0', '#f5a6c5', '#fff0df', '#c79cff', '#ff6b8a'].map((c) => new THREE.Color(c));
+  let finalOn = false;
+  let fwTimer = 0;
+  let dimNow = 0;
+
+  function burst() {
+    const cx = rand(-10, 10);
+    const cy = rand(7.5, 13.5);
+    const cz = rand(-15, -6);
+    const c1 = fwPalette[(Math.random() * fwPalette.length) | 0];
+    const c2 = fwPalette[(Math.random() * fwPalette.length) | 0];
+    const n = LOW ? 46 : 72;
+    const speed = rand(3.4, 5.6);
+    for (let i = 0; i < n; i++) {
+      const idx = fwCursor;
+      fwCursor = (fwCursor + 1) % fwMax;
+      const u = Math.random() * 2 - 1;
+      const th = Math.random() * TAU;
+      const rr = Math.sqrt(1 - u * u);
+      const sp = speed * rand(0.3, 1);
+      fwPos[idx * 3] = cx;
+      fwPos[idx * 3 + 1] = cy;
+      fwPos[idx * 3 + 2] = cz;
+      fwVel[idx * 3] = Math.cos(th) * rr * sp;
+      fwVel[idx * 3 + 1] = u * sp;
+      fwVel[idx * 3 + 2] = Math.sin(th) * rr * sp;
+      const c = Math.random() < 0.68 ? c1 : c2;
+      fwCol[idx * 3] = c.r;
+      fwCol[idx * 3 + 1] = c.g;
+      fwCol[idx * 3 + 2] = c.b;
+      fwLife[idx] = 0;
+      fwMaxLife[idx] = rand(1.3, 2.3);
+      fwAlpha[idx] = 1;
+      fwSize[idx] = rand(0.55, 0.95);
+    }
+    fwGeo.attributes.position.needsUpdate = true;
+    fwGeo.attributes.aColor.needsUpdate = true;
+    fwGeo.attributes.aAlpha.needsUpdate = true;
+    fwGeo.attributes.aSize.needsUpdate = true;
+    fwPoints.visible = true;
+  }
+
+  function setFinal(on) {
+    if (finalOn === on && !on) return;
+    finalOn = on;
+    if (!on) {
+      for (let i = 0; i < fwMax; i++) fwAlpha[i] = 0;
+      fwGeo.attributes.aAlpha.needsUpdate = true;
+      fwPoints.visible = false;
+    }
+    const from = { hemi: hemi.intensity, moon: moonLight.intensity, table: tableLight.intensity, tree: treeLight.intensity };
+    const to = on
+      ? { hemi: 0.5, moon: 0.55, table: 3.6, tree: 3.4 }
+      : { hemi: 1.1, moon: 1.35, table: 7, tree: 6 };
+    tween({
+      duration: 1.8,
+      ease: easeInOutCubic,
+      onUpdate: (k) => {
+        hemi.intensity = from.hemi + (to.hemi - from.hemi) * k;
+        moonLight.intensity = from.moon + (to.moon - from.moon) * k;
+        tableLight.intensity = from.table + (to.table - from.table) * k;
+        treeLight.intensity = from.tree + (to.tree - from.tree) * k;
+      },
+    });
+  }
+
+  function updateFireworks(dt) {
+    if (finalOn) {
+      fwTimer -= dt;
+      if (fwTimer <= 0) {
+        burst();
+        fwTimer = rand(0.32, 0.72);
+        if (Math.random() < 0.35) burst();
+      }
+    }
+    let any = false;
+    for (let i = 0; i < fwMax; i++) {
+      if (fwAlpha[i] <= 0) continue;
+      any = true;
+      fwLife[i] += dt;
+      const k = fwLife[i] / fwMaxLife[i];
+      if (k >= 1) {
+        fwAlpha[i] = 0;
+        continue;
+      }
+      fwVel[i * 3 + 1] -= 2.3 * dt;
+      const drag = Math.max(0, 1 - 1.05 * dt);
+      fwVel[i * 3] *= drag;
+      fwVel[i * 3 + 1] *= drag;
+      fwVel[i * 3 + 2] *= drag;
+      fwPos[i * 3] += fwVel[i * 3] * dt;
+      fwPos[i * 3 + 1] += fwVel[i * 3 + 1] * dt;
+      fwPos[i * 3 + 2] += fwVel[i * 3 + 2] * dt;
+      fwAlpha[i] = k < 0.12 ? k / 0.12 : Math.pow(1 - k, 1.5);
+    }
+    if (any || finalOn) {
+      fwGeo.attributes.position.needsUpdate = true;
+      fwGeo.attributes.aAlpha.needsUpdate = true;
+    }
+    if (!any && !finalOn) fwPoints.visible = false;
   }
 
   /* ================= UPDATE ================= */
   function update(dt, t) {
     for (const f of updaters) f(dt, t);
+    dimNow += ((finalOn ? 1 : 0) - dimNow) * Math.min(1, dt * 1.5);
+    updateFireworks(dt);
 
     // candle flicker
     if (!cakeBlown) {
@@ -865,5 +1382,5 @@ export function createWorld(scene, T, photos) {
     }
   }
 
-  return { interactives, update, openGift, blowCandles, resizeSky };
+  return { interactives, update, openGift, blowCandles, openBook, setFinal, resizeSky };
 }

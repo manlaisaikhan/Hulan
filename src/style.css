@@ -602,6 +602,209 @@ button {
   }
 }
 
+/* ---------- calendar (dates) ---------- */
+.dates h2,
+.book-modal h2,
+.song h2 {
+  margin: 0 0 8px;
+  font-family: var(--font-hand);
+  font-size: clamp(42px, 6vw, 58px);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink);
+}
+.date-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+.date-row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+}
+.date-row.hi {
+  border-color: rgba(255, 143, 176, 0.55);
+  background: linear-gradient(135deg, rgba(255, 143, 176, 0.18), rgba(255, 143, 176, 0.04));
+  box-shadow: 0 12px 30px rgba(233, 77, 120, 0.18);
+}
+.date-mark {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 10px 6px;
+  border-radius: 14px;
+  background: rgba(216, 52, 90, 0.9);
+  color: #fff3e6;
+  text-align: center;
+}
+.date-mark b {
+  font-size: 34px;
+  line-height: 1;
+  font-weight: 800;
+}
+.date-mark span {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+.date-body h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--pink);
+}
+.date-body p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.65;
+  font-weight: 500;
+  color: rgba(255, 246, 238, 0.82);
+}
+
+/* ---------- memory book ---------- */
+.book-modal {
+  max-width: 620px;
+  margin: 0 auto;
+}
+.book-page {
+  position: relative;
+  margin-top: 12px;
+  padding: 16px 20px 16px 54px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, #fff6e7, #f4e2c9);
+  color: #4a2a3a;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
+}
+.book-page:nth-of-type(even) {
+  transform: rotate(-0.4deg);
+}
+.book-page:nth-of-type(odd) {
+  transform: rotate(0.35deg);
+}
+.book-page .page-num {
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #d8345a;
+}
+.book-page h3 {
+  margin: 0 0 4px;
+  font-family: var(--font-hand);
+  font-size: 30px;
+  line-height: 1;
+  color: #b02c54;
+}
+.book-page p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.65;
+  font-weight: 600;
+  color: #5a3546;
+}
+
+/* ---------- cassette / song ---------- */
+.song {
+  max-width: 560px;
+  margin: 0 auto;
+  text-align: center;
+}
+.song .photo-desc {
+  margin-top: 6px;
+}
+.song .photo-actions {
+  justify-content: center;
+}
+
+/* ---------- finale ---------- */
+.finale {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 20px calc(92px + env(safe-area-inset-bottom));
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(5, 6, 20, 0.78), rgba(5, 6, 20, 0.12) 46%, transparent 66%);
+  opacity: 0;
+  transition: opacity 1.6s ease;
+}
+.finale[hidden] {
+  display: none;
+}
+.finale.show {
+  opacity: 1;
+}
+.finale-inner {
+  max-width: 720px;
+  text-align: center;
+  pointer-events: auto;
+  animation: rise 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.finale-eyebrow {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--pink);
+}
+.finale-names {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 14px;
+  margin: 6px 0 0;
+  font-family: var(--font-hand);
+  font-size: clamp(52px, 9vw, 96px);
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 0 36px rgba(255, 110, 150, 0.65), 0 0 90px rgba(255, 110, 150, 0.35);
+}
+.finale-names i {
+  font-style: normal;
+  font-size: 0.55em;
+  color: var(--pink);
+  transform: translateY(-0.12em);
+}
+.finale-title {
+  margin: 6px 0 0;
+  font-family: var(--font-hand);
+  font-size: clamp(28px, 4.6vw, 44px);
+  font-weight: 600;
+  color: var(--cream);
+}
+.finale-text {
+  margin: 10px auto 0;
+  max-width: 560px;
+  font-size: 14.5px;
+  line-height: 1.7;
+  font-weight: 500;
+  color: rgba(255, 246, 238, 0.86);
+}
+.finale-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 22px;
+}
+
 /* ---------- small screens ---------- */
 @media (max-width: 760px) {
   .topbar {
@@ -648,6 +851,23 @@ button {
   }
   .letter p {
     font-size: 15px;
+  }
+  .finale {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+  .finale-text {
+    font-size: 13.5px;
+  }
+  .date-row {
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px;
+  }
+  .date-mark b {
+    font-size: 26px;
+  }
+  .book-page {
+    padding: 14px 16px 14px 46px;
   }
 }
 
