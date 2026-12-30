@@ -397,12 +397,94 @@ export function skyNameTexture(name, sub) {
   ctx.shadowBlur = 0;
   ctx.fillText(name, W / 2, 195);
 
-  ctx.font = '700 46px Nunito, sans-serif';
-  ctx.fillStyle = '#ffc4d8';
-  ctx.shadowColor = 'rgba(255,110,160,0.9)';
-  ctx.shadowBlur = 18;
-  ctx.fillText(sub, W / 2, 296);
+  if (sub) {
+    ctx.font = '700 46px Nunito, sans-serif';
+    ctx.fillStyle = '#ffc4d8';
+    ctx.shadowColor = 'rgba(255,110,160,0.9)';
+    ctx.shadowBlur = 18;
+    ctx.fillText(sub, W / 2, 296);
+    ctx.shadowBlur = 0;
+  }
   return tex(c);
+}
+
+// "Хулан" гэсэн бичгийн цэгүүд (одод нийлж үүсгэхэд ашиглана)
+export function skyNamePoints(name) {
+  const W = 1024;
+  const H = 360;
+  const [c, ctx] = cvs(W, H);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.font = '700 205px Caveat, cursive';
+  ctx.fillStyle = '#fff';
+  ctx.fillText(name, W / 2, 195);
+  const data = ctx.getImageData(0, 0, W, H).data;
+  const pts = [];
+  const step = 8;
+  for (let y = 0; y < H; y += step) {
+    for (let x = 0; x < W; x += step) {
+      const a = data[(y * W + x) * 4 + 3];
+      if (a > 120 && Math.random() < 0.6) {
+        pts.push([((x + rand(-3, 3)) / W - 0.5) * 2, (0.5 - (y + rand(-3, 3)) / H) * 2]);
+      }
+    }
+  }
+  return pts;
+}
+
+// Дулаан гэрэлтэй цонх (урд талын шил + хөшиг + хүрээ)
+export function windowTexture() {
+  const W = 512;
+  const H = 480;
+  const [c, ctx] = cvs(W, H);
+  // гадна шөнийн харагдац
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#2a1f4a');
+  bg.addColorStop(0.6, '#4a2a5a');
+  bg.addColorStop(1, '#7a3f4e');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+  // одод
+  for (let i = 0; i < 70; i++) {
+    ctx.fillStyle = `rgba(255,240,220,${rand(0.25, 0.9)})`;
+    const s = rand(1, 2.6);
+    ctx.fillRect(rand(0, W), rand(0, H * 0.62), s, s);
+  }
+  // дулаан гэрлийн туяа (дотороос)
+  const warm = ctx.createRadialGradient(W * 0.5, H * 0.62, 10, W * 0.5, H * 0.62, W * 0.62);
+  warm.addColorStop(0, 'rgba(255, 232, 178, 0.95)');
+  warm.addColorStop(0.35, 'rgba(255, 196, 120, 0.55)');
+  warm.addColorStop(1, 'rgba(255, 160, 90, 0)');
+  ctx.fillStyle = warm;
+  ctx.fillRect(0, 0, W, H);
+  // хөшиг
+  const cg = ctx.createLinearGradient(0, 0, 90, 0);
+  cg.addColorStop(0, 'rgba(255, 214, 226, 0.95)');
+  cg.addColorStop(1, 'rgba(255, 214, 226, 0)');
+  ctx.fillStyle = cg;
+  ctx.fillRect(0, 0, 120, H);
+  ctx.save();
+  ctx.translate(W, 0);
+  ctx.scale(-1, 1);
+  ctx.fillStyle = cg;
+  ctx.fillRect(0, 0, 120, H);
+  ctx.restore();
+  // модон хүрээ + хөндлөн/босоо хавтс
+  ctx.fillStyle = '#3a2430';
+  ctx.fillRect(0, 0, 22, H);
+  ctx.fillRect(W - 22, 0, 22, H);
+  ctx.fillRect(0, 0, W, 22);
+  ctx.fillRect(0, H - 22, W, 22);
+  ctx.fillStyle = '#4a2e3a';
+  ctx.fillRect(W / 2 - 9, 0, 18, H);
+  ctx.fillRect(0, H * 0.5 - 9, W, 18);
+  ctx.fillStyle = 'rgba(255, 236, 200, 0.22)';
+  ctx.fillRect(22, 22, 9, H - 44);
+  ctx.fillRect(W - 31, 22, 9, H - 44);
+  ctx.fillRect(22, 22, W - 44, 9);
+  ctx.fillRect(22, H - 31, W - 44, 9);
+  const t = tex(c);
+  return t;
 }
 
 export function createTextures() {
@@ -410,7 +492,9 @@ export function createTextures() {
     glow: glowTexture(),
     shadow: shadowTexture(),
     heart: heartTexture(),
-    skyName: skyNameTexture('Хулан', '20 · 11'),
+    skyName: skyNameTexture('Хулан', ''),
+    namePoints: skyNamePoints('Хулан'),
+    window: windowTexture(),
     cloud: cloudTexture(),
     gingham: ginghamTextures(),
     calendar: calendarTexture(),

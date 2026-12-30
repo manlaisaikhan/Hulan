@@ -25,7 +25,7 @@ const INTRO = { pos: [-0.1, 2.35, 3.35], target: [-0.9, 1.25, 0.25] };
 const FOCUS = {
   letter: { pos: [-0.45, 1.55, 1.5], target: [-0.92, 1.3, 0.16] },
   letterClose: { pos: [-0.35, 1.85, 2.2], target: [-0.92, 1.5, 0.16] },
-  camera: { pos: [1.55, 1.75, 2.25], target: [0.62, 1.16, 0.5] },
+  camera: { pos: [1.75, 1.9, 2.65], target: [0.5, 1.18, 0.45] },
   cassette: { pos: [0.3, 2.3, 1.5], target: [0.38, 1.16, -0.5] },
   calendar: { pos: [1.64, 1.56, 1.52], target: [0.96, 1.36, 0.15] },
   ball: { pos: [1.9, 1.9, 2.15], target: [1.36, 1.2, 0.42] },
@@ -49,7 +49,6 @@ const letterBody = $('letter-body');
 const letterSheet = $('letter-sheet');
 const calLayer = $('cal-layer');
 const calCaption = $('cal-caption');
-const uiBack = $('ui-back');
 
 /* ================= STATE ================= */
 let entered = false;
@@ -203,7 +202,7 @@ function closeModal() {
     state = finale.classList.contains('show') ? 'final' : 'exploring';
     return;
   }
-  if (['camera', 'cassette', 'ball', 'jar'].includes(state)) {
+  if (['cassette'].includes(state)) {
     const back = current;
     state = 'exploring';
     if (goStationRef) goStationRef(back, 1.4);
@@ -493,7 +492,15 @@ async function boot() {
       }
     } else {
       renderer.setRenderTarget(null);
+      renderer.clear();
       renderer.render(scene, camera);
+      // үзэж буй зургийг фонг blurгүйгээр, өөрийн хүрээтэй нь шууд дээр нь харуулна
+      if (photoView.phase !== 'idle' && world.viewer.visible) {
+        renderer.autoClear = false;
+        renderer.clearDepth();
+        renderer.render(world.viewerScene, camera);
+        renderer.autoClear = true;
+      }
     }
   }
 
@@ -731,7 +738,6 @@ async function boot() {
     v.scale.setScalar(from.h / vh);
     entry.root.visible = false;
     if (!photoView.hidden.includes(entry)) photoView.hidden.push(entry);
-    blurTarget = 1;
     photoView.phase = 'lift';
     const to = viewerTargetPose();
     const p0 = from.pos.clone();
@@ -756,11 +762,13 @@ async function boot() {
 
   function stepPhoto(dir) {
     if (state !== 'photo' || busy || photoView.phase !== 'view') return;
-    const n = PHOTOS.length;
+    const n = world.galleryIndices ? world.galleryIndices.length : 0;
     if (n < 2) return;
     busy = true;
     photoView.phase = 'slide';
-    const nextIdx = (photoView.index + dir + n) % n;
+    const list = world.galleryIndices;
+    const curPos = Math.max(0, list.indexOf(photoView.index));
+    const nextIdx = list[(curPos + dir + n) % n];
     const v = world.viewer;
     const to = viewerTargetPose();
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
@@ -808,7 +816,6 @@ async function boot() {
     photoView.phase = 'closing';
     viewerUI.classList.remove('show');
     viewerUI.hidden = true;
-    blurTarget = 0;
     const entry = photoView.entry;
     const to = world.viewerPose(entry);
     const v = world.viewer;
@@ -866,7 +873,6 @@ async function boot() {
           const nodes = [...letterBody.querySelectorAll('[data-type]')];
           startTyping(nodes);
           startHearts(letterLayer.querySelector('.letter-hearts'));
-          uiBack.hidden = false;
           busy = false;
         });
       });
@@ -881,7 +887,6 @@ async function boot() {
     stopHearts();
     letterLayer.classList.remove('show');
     letterLayer.hidden = true;
-    uiBack.hidden = true;
     world.closeEnvelope(() => {
       if (state !== 'letter') return;
       flyTo(STATIONS[0].pos, STATIONS[0].target, 1.3, () => {
@@ -911,7 +916,6 @@ async function boot() {
         void calLayer.offsetWidth;
         calLayer.classList.add('show');
         startTyping([calCaption], null, 42);
-        uiBack.hidden = false;
         busy = false;
       });
     });
@@ -924,7 +928,6 @@ async function boot() {
     stopTyping();
     calLayer.classList.remove('show');
     calLayer.hidden = true;
-    uiBack.hidden = true;
     world.closeCalendar(() => {
       if (state !== 'calendar') return;
       flyTo(STATIONS[0].pos, STATIONS[0].target, 1.2, () => {
@@ -935,6 +938,28 @@ async function boot() {
         document.body.classList.remove('cinema');
       });
     });
+  }
+
+  /* ================= CAMERA (3D, хэвлэгдэн гарах polaroid) ================= */
+  function closeCameraScene() {
+    if (state !== 'camera' || busy) return;
+    busy = true;
+    world.resetCamera(() => {
+      if (state !== 'camera') return;
+      state = 'exploring';
+      current = 2;
+      updateNav();
+      flyTo(STATIONS[2].pos, STATIONS[2].target, 1.15, () => {
+        busy = false;
+      });
+    });
+  }
+  function exitBall() {
+    if (state !== 'ball' || busy) return;
+    state = 'exploring';
+    current = 3;
+    updateNav();
+    controls.enabled = true;
   }
 
   /* ---------- entry click ---------- */
@@ -950,34 +975,24 @@ async function boot() {
       state = 'ball';
       busy = true;
       world.glowBall();
-      flyTo(FOCUS.ball.pos, FOCUS.ball.target, 1.5, () => {
-        if (state === 'ball') {
-          openModal(ballHTML());
-          busy = false;
-        }
-      });
-    } else if (entry.kind === 'jar') {
-      state = 'jar';
-      busy = true;
-      flyTo(FOCUS.jar.pos, FOCUS.jar.target, 1.5, () => {
-        if (state === 'jar') {
-          world.openJar();
-          setTimeout(() => {
-            if (state === 'jar') {
-              openModal(jarHTML());
-              busy = false;
-            }
-          }, 520);
-        }
+      flyTo(STATIONS[3].pos, STATIONS[3].target, 1.7, () => {
+        if (state !== 'ball') return;
+        controls.enabled = false;
+        current = 3;
+        updateNav();
+        world.showStarName(() => {
+          if (state === 'ball') busy = false;
+        });
       });
     } else if (entry.kind === 'camera') {
       state = 'camera';
       busy = true;
-      flyTo(FOCUS.camera.pos, FOCUS.camera.target, 1.4, () => {
-        if (state === 'camera') {
-          openModal(cameraHTML('view'));
-          busy = false;
-        }
+      flyTo(FOCUS.camera.pos, FOCUS.camera.target, 1.2, () => {
+        if (state !== 'camera') return;
+        controls.enabled = false;
+        world.playCamera(domFlash, () => {
+          if (state === 'camera') busy = false;
+        });
       });
     } else if (entry.kind === 'cassette') {
       state = 'cassette';
@@ -1001,7 +1016,17 @@ async function boot() {
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
     const held = performance.now() - down.t;
     down = null;
-    if (moved > 8 || held > 700 || !entered || !modal.hidden || state !== 'exploring' || busy) return;
+    if (moved > 8 || held > 700 || !entered || !modal.hidden) return;
+    // Гад талд дарахад хаагдана / буцаана
+    if (state !== 'exploring') {
+      if (busy) return;
+      if (state === 'letter') closeLetterScene();
+      else if (state === 'calendar') closeCalendarScene();
+      else if (state === 'camera') closeCameraScene();
+      else if (state === 'ball') exitBall();
+      return;
+    }
+    if (busy) return;
     setPointer(e);
     const entry = pick();
     if (entry) onEntryClick(entry);
@@ -1017,10 +1042,6 @@ async function boot() {
   $('viewer-prev').addEventListener('click', () => stepPhoto(-1));
   $('viewer-next').addEventListener('click', () => stepPhoto(1));
   $('viewer-close').addEventListener('click', () => closeViewer());
-  uiBack.addEventListener('click', () => {
-    if (state === 'letter') closeLetterScene();
-    else if (state === 'calendar') closeCalendarScene();
-  });
   letterSheet.addEventListener('click', () => finishTyping());
 
   /* ---------- modal events ---------- */
@@ -1134,6 +1155,8 @@ async function boot() {
       else if (state === 'photo') closeViewer();
       else if (state === 'letter') closeLetterScene();
       else if (state === 'calendar') closeCalendarScene();
+      else if (state === 'camera') closeCameraScene();
+      else if (state === 'ball') exitBall();
       else if (!finale.hidden) {
         hideFinale();
         state = 'exploring';
@@ -1270,6 +1293,9 @@ async function boot() {
     closeViewer,
     closeLetter: closeLetterScene,
     closeCalendar: closeCalendarScene,
+    closeCamera: closeCameraScene,
+    exitBall,
+    showStarName: () => world.showStarName(),
     finishTyping,
     savePolaroid,
     get state() {
