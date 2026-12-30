@@ -410,7 +410,7 @@ export function createTextures() {
     glow: glowTexture(),
     shadow: shadowTexture(),
     heart: heartTexture(),
-    skyName: skyNameTexture('Халуун', '20 · 11'),
+    skyName: skyNameTexture('Хулан', '20 · 11'),
     cloud: cloudTexture(),
     gingham: ginghamTextures(),
     calendar: calendarTexture(),
