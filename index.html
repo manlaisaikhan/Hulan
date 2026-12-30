@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="mn">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Our Little World — Халуун</title>
+    <meta name="description" content="Халуунд зориулсан 3D дурсамжийн ертөнц." />
+    <meta name="theme-color" content="#05060f" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <canvas id="scene" aria-label="3D ертөнц"></canvas>
+    <div class="vignette"></div>
+
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-name">Our Little World</span>
+        <span class="brand-dot">×</span>
+        <span class="brand-sub">Халуун</span>
+      </div>
+      <button id="music-btn" class="icon-btn" aria-label="Дуу асаах эсвэл унтраах" aria-pressed="false">♪</button>
+    </header>
+
+    <div class="station-tag">
+      <span id="station-num">01</span>
+      <i></i>
+      <span id="station-name">Ертөнц</span>
+    </div>
+
+    <div class="hint" id="hint">Чирж эргүүлэх · Объект дээр дарж нээх</div>
+
+    <div class="toast" id="toast" role="status"></div>
+
+    <nav class="nav" aria-label="Хэсгүүд">
+      <button id="prev" class="nav-arrow" aria-label="Өмнөх">‹</button>
+      <div class="dots" id="dots"></div>
+      <button id="next" class="nav-arrow" aria-label="Дараах">›</button>
+    </nav>
+
+    <div class="modal" id="modal" hidden>
+      <div class="modal-backdrop" data-close></div>
+      <div class="modal-card" role="dialog" aria-modal="true">
+        <button class="modal-close" data-close aria-label="Хаах">×</button>
+        <div id="modal-body"></div>
+      </div>
+    </div>
+
+    <div class="cover" id="cover">
+      <div class="cover-inner">
+        <p class="cover-eyebrow">Our Little World</p>
+        <h1 class="cover-title">Халуун</h1>
+        <p class="cover-sub">11-р сарын 20 · Мэндэлсэн өдрийн мэнд</p>
+        <div class="cover-actions">
+          <button id="enter" class="btn-primary">Ертөнц рүү орох</button>
+          <button id="enter-silent" class="btn-ghost">Чимээгүйгээр</button>
+        </div>
+        <p class="cover-note">🎧 Чихэвч зүүвэл илүү сайхан</p>
+      </div>
+    </div>
+
+    <div class="loader" id="loader">Ачаалж байна…</div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
