@@ -58,19 +58,51 @@ export function glowTexture() {
 export function ginghamTextures() {
   const S = 512;
   const [c, ctx] = cvs(S, S);
-  ctx.fillStyle = '#fbeeda';
+  // Бараан цагаан даавуун суурь
+  const base = ctx.createLinearGradient(0, 0, S, S);
+  base.addColorStop(0, '#fdf4e6');
+  base.addColorStop(0.5, '#f8ead6');
+  base.addColorStop(1, '#fdf2e2');
+  ctx.fillStyle = base;
   ctx.fillRect(0, 0, S, S);
+
   const n = 8;
   const s = S / n;
-  ctx.fillStyle = 'rgba(214, 52, 86, 0.55)';
+  // Улаан судал (нэхмэл мэт бага зэрэг тунгалаг)
   for (let i = 0; i < n; i += 2) {
+    const gx = ctx.createLinearGradient(i * s, 0, i * s + s, 0);
+    gx.addColorStop(0, 'rgba(214, 62, 96, 0.5)');
+    gx.addColorStop(0.5, 'rgba(226, 80, 112, 0.62)');
+    gx.addColorStop(1, 'rgba(200, 50, 84, 0.5)');
+    ctx.fillStyle = gx;
     ctx.fillRect(i * s, 0, s, S);
+    const gy = ctx.createLinearGradient(0, i * s, 0, i * s + s);
+    gy.addColorStop(0, 'rgba(214, 62, 96, 0.5)');
+    gy.addColorStop(0.5, 'rgba(226, 80, 112, 0.62)');
+    gy.addColorStop(1, 'rgba(200, 50, 84, 0.5)');
+    ctx.fillStyle = gy;
     ctx.fillRect(0, i * s, S, s);
   }
-  // бараан судал
-  ctx.fillStyle = 'rgba(165, 28, 60, 0.18)';
+  // Уулзварын бараан хэсэг
+  ctx.fillStyle = 'rgba(150, 26, 54, 0.16)';
   for (let i = 0; i < n; i += 2) {
-    ctx.fillRect(i * s + s * 0.36, 0, s * 0.28, S);
+    for (let j = 0; j < n; j += 2) ctx.fillRect(i * s, j * s, s, s);
+  }
+  // Нэхмэлийн утас (нарийн шугам)
+  ctx.lineWidth = 1;
+  for (let i = 0; i < S; i += 4) {
+    ctx.strokeStyle = i % 8 === 0 ? 'rgba(255,255,255,0.10)' : 'rgba(90,30,40,0.05)';
+    ctx.beginPath();
+    ctx.moveTo(0, i + 0.5);
+    ctx.lineTo(S, i + 0.5);
+    ctx.stroke();
+  }
+  for (let i = 0; i < S; i += 4) {
+    ctx.strokeStyle = i % 8 === 1 ? 'rgba(255,255,255,0.07)' : 'rgba(90,30,40,0.04)';
+    ctx.beginPath();
+    ctx.moveTo(i + 0.5, 0);
+    ctx.lineTo(i + 0.5, S);
+    ctx.stroke();
   }
   const mk = (rx, ry) => {
     const t = new THREE.CanvasTexture(c);
@@ -80,7 +112,7 @@ export function ginghamTextures() {
     t.anisotropy = 8;
     return t;
   };
-  return { top: mk(2, 1), sideZ: mk(2, 0.25), sideX: mk(1, 0.25) };
+  return { draped: mk(3.2, 1.8), top: mk(2, 1), sideZ: mk(2, 0.25), sideX: mk(1, 0.25) };
 }
 
 export function cloudTexture() {

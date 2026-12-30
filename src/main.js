@@ -6,7 +6,8 @@ import { createWorld } from './world.js';
 import { createMusic } from './music.js';
 import { loadModels } from './models.js';
 import { tween, updateTweens } from './tween.js';
-import { SETTINGS, PHOTOS, DATES, BOOK_PAGES, LETTER, SONG, FINAL } from './data.js';
+import { SETTINGS, PHOTOS, DATES, BOOK_PAGES, LETTER, SONG, FINAL, BALL, JAR, CAKE, CAMERA } from './data.js';
+import { adminHTML, collectAdmin, saveAdmin, resetAdmin } from './admin.js';
 
 /* ================= CAMERA ================= */
 const STATIONS = [
@@ -27,6 +28,9 @@ const FOCUS = {
   cassette: { pos: [0.3, 2.3, 1.5], target: [0.38, 1.16, -0.5] },
   calendar: { pos: [1.65, 1.85, 2.05], target: [0.95, 1.36, 0.16] },
   book: { pos: [0.05, 2.0, 2.2], target: [-0.42, 1.14, 0.55] },
+  ball: { pos: [1.9, 1.9, 2.15], target: [1.36, 1.2, 0.42] },
+  jar: { pos: [-1.0, 2.05, 2.05], target: [-1.38, 1.2, 0.44] },
+  cake: { pos: [0.2, 2.3, 2.2], target: [0.1, 1.22, 0.03] },
 };
 
 /* ================= DOM ================= */
@@ -48,10 +52,10 @@ let current = 0;
 let aspect = window.innerWidth / window.innerHeight;
 let camTween = null;
 let hovered = null;
-let state = 'welcome'; // welcome | exploring | gift | memories | camera | calendar | book | cassette | final
+let state = 'welcome'; // welcome | exploring | gift | memories | camera | calendar | book | cassette | ball | jar | cake | admin | final
 let finaleTimer = 0;
 let goStationRef = null; // boot дотор үүснэ; closeModal үүгээр камерыг буцаана
-const music = createMusic();
+const music = createMusic(SONG.tracks);
 
 /* ================= HELPERS ================= */
 function loadImage(src) {
@@ -85,8 +89,11 @@ function hideHint() {
 const aspectK = () => THREE.MathUtils.clamp(0.95 / aspect, 1, 1.9);
 
 function setMusic(on) {
-  if (on) music.start();
+  if (on) music.play();
   else music.stop();
+  syncMusicBtn();
+}
+function syncMusicBtn() {
   const playing = music.playing;
   musicBtn.classList.toggle('off', !playing);
   musicBtn.setAttribute('aria-pressed', String(playing));
@@ -94,10 +101,12 @@ function setMusic(on) {
 
 /* ================= MODAL CONTENT ================= */
 function openModal(html) {
+  stopFx();
   modalBody.innerHTML = html;
   modal.hidden = false;
 }
 function closeModal() {
+  stopFx();
   modal.hidden = true;
   modalBody.innerHTML = '';
   // Объектын цонхыг хаасны дараа камерыг үндсэн байрлал руу буцаана
@@ -105,9 +114,117 @@ function closeModal() {
   if (state === 'gift') {
     state = 'exploring';
     goStationRef(0, 1.8);
-  } else if (['memories', 'camera', 'calendar', 'book', 'cassette'].includes(state)) {
+  } else if (['memories', 'camera', 'calendar', 'book', 'cassette', 'ball', 'jar', 'cake', 'admin'].includes(state)) {
+    const wasAdmin = state === 'admin';
     state = 'exploring';
-    goStationRef(current, 1.4);
+    if (!wasAdmin) goStationRef(current, 1.4);
+    else if (finale.classList.contains('show')) state = 'final';
+  }
+}
+
+/* ---------- letter typewriter + heeding hearts ---------- */
+let typeTimer = null;
+let heartTimer = null;
+let typeState = null;
+function stopFx() {
+  clearTimeout(typeTimer);
+  clearInterval(heartTimer);
+  typeTimer = null;
+  heartTimer = null;
+  typeState = null;
+}
+function startTypewriter() {
+  const nodes = [...modalBody.querySelectorAll('[data-type]')];
+  if (!nodes.length) return;
+  const texts = nodes.map((n) => n.textContent);
+  nodes.forEach((n) => (n.textContent = ''));
+  typeState = { done: false, texts };
+  let ni = 0;
+  let ci = 0;
+  const step = () => {
+    if (!typeState || ni >= nodes.length) {
+      if (typeState) typeState.done = true;
+      nodes.forEach((n) => n.classList.remove('typing'));
+      return;
+    }
+    const node = nodes[ni];
+    node.classList.add('typing');
+    ci++;
+    node.textContent = texts[ni].slice(0, ci);
+    if (ci >= texts[ni].length) {
+      node.classList.remove('typing');
+      ni++;
+      ci = 0;
+      typeTimer = setTimeout(step, 200);
+    } else {
+      typeTimer = setTimeout(step, 17);
+    }
+  };
+  typeTimer = setTimeout(step, 320);
+}
+function finishTypewriter() {
+  if (!typeState || typeState.done) return;
+  clearTimeout(typeTimer);
+  const { texts } = typeState;
+  typeState.done = true;
+  [...modalBody.querySelectorAll('[data-type]')].forEach((n, i) => {
+    n.classList.remove('typing');
+    n.textContent = texts[i] || '';
+  });
+}
+function startHearts() {
+  const box = modalBody.querySelector('.letter-hearts');
+  if (!box) return;
+  const spawn = () => {
+    if (modal.hidden || !box.isConnected) return;
+    const s = document.createElement('span');
+    s.className = 'fheart';
+    s.textContent = Math.random() < 0.5 ? '♥' : '♡';
+    s.style.left = 6 + Math.random() * 88 + '%';
+    s.style.fontSize = 13 + Math.random() * 19 + 'px';
+    s.style.animationDuration = 3 + Math.random() * 2 + 's';
+    box.appendChild(s);
+    setTimeout(() => s.remove(), 5400);
+  };
+  spawn();
+  heartTimer = setInterval(spawn, 460);
+}
+
+/* ---------- camera flash + confetti (DOM) ---------- */
+function domFlash() {
+  let el = document.getElementById('dom-flash');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'dom-flash';
+    document.body.appendChild(el);
+  }
+  el.classList.remove('go');
+  void el.offsetWidth;
+  el.classList.add('go');
+}
+function burstConfetti(n = 90) {
+  let box = document.getElementById('confetti');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'confetti';
+    box.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(box);
+  }
+  const colors = ['#ff8fb0', '#ffd98c', '#c79cff', '#fff0df', '#ff6b8a', '#9ed8ff', '#ffb3c8'];
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement('i');
+    p.style.left = Math.random() * 100 + '%';
+    p.style.background = colors[(Math.random() * colors.length) | 0];
+    p.style.animationDelay = Math.random() * 0.45 + 's';
+    p.style.animationDuration = 2.3 + Math.random() * 1.8 + 's';
+    p.style.setProperty('--dx', (Math.random() * 2 - 1) * 170 + 'px');
+    p.style.setProperty('--rot', Math.random() * 720 - 360 + 'deg');
+    p.style.width = 6 + Math.random() * 6 + 'px';
+    p.style.height = 10 + Math.random() * 10 + 'px';
+    p.style.borderRadius = Math.random() < 0.4 ? '50%' : '2px';
+    p.style.opacity = 0.7 + Math.random() * 0.3;
+    box.appendChild(p);
+    setTimeout(() => p.remove(), 4800);
   }
 }
 
@@ -144,12 +261,129 @@ function galleryHTML() {
 
 function letterHTML() {
   return `<div class="letter">
-    <p class="letter-eyebrow">${LETTER.eyebrow}</p>
-    <h2>${LETTER.title}</h2>
-    <p class="letter-hello">${LETTER.hello}</p>
-    ${LETTER.paragraphs.map((p) => `<p>${p}</p>`).join('')}
-    <p class="letter-sign">${LETTER.sign}</p>
+    <div class="letter-hearts" aria-hidden="true"></div>
+    <div class="letter-head">
+      <span class="wax" aria-hidden="true">♥</span>
+      <p class="letter-eyebrow">${LETTER.eyebrow}</p>
+      <h2>${LETTER.title}</h2>
+    </div>
+    <div class="letter-paper">
+      <p class="letter-hello" data-type>${LETTER.hello}</p>
+      ${LETTER.paragraphs.map((p) => `<p data-type>${p}</p>`).join('')}
+      <p class="letter-sign" data-type>${LETTER.sign}</p>
+    </div>
+    <div class="photo-actions">
+      <button class="pill" data-letter="skip">Бүтнээр харуулах</button>
+    </div>
   </div>`;
+}
+
+function ballHTML() {
+  return `<div class="magic">
+    <div class="magic-orb" aria-hidden="true"><i></i><b>♥</b></div>
+    <p class="photo-count">Crystal ball · Шидэт бөмбөлөг</p>
+    <h2>${BALL.title}</h2>
+    <p class="photo-desc">${BALL.text}</p>
+  </div>`;
+}
+
+function jarHTML() {
+  return `<div class="magic jar-magic">
+    <div class="magic-orb" aria-hidden="true"><i></i><b>✦</b></div>
+    <p class="photo-count">Memory jar · Дурсамжийн сав</p>
+    <h2>${JAR.title}</h2>
+    <p class="photo-desc">${JAR.text}</p>
+  </div>`;
+}
+
+function cakeHTML(blown) {
+  if (blown) {
+    return `<div class="cake-modal">
+      <p class="photo-count">${CAKE.title}</p>
+      <h2>${CAKE.blown}</h2>
+      <p class="photo-desc">${SETTINGS.name}-ын төрсөн өдрийн мэнд! Одоо тэнгэрийг харъя.</p>
+      <div class="photo-actions"><button class="pill on" data-cake="fireworks">${CAKE.fireworks}</button></div>
+    </div>`;
+  }
+  return `<div class="cake-modal">
+    <p class="photo-count">${CAKE.title}</p>
+    <h2>Хүслээ шивнэ</h2>
+    <p class="photo-desc">${CAKE.wish}</p>
+    <div class="candle-row" aria-hidden="true">${'<i class="cflame"></i>'.repeat(5)}</div>
+    <div class="photo-actions"><button class="pill on" data-cake="blow">${CAKE.blow}</button></div>
+    <p class="song-state" id="cake-state">Лаанууд асаалттай байна</p>
+  </div>`;
+}
+
+function polaroidHTML(i) {
+  const p = PHOTOS[i];
+  return `<div class="snap">
+    <p class="photo-count">Polaroid · Зураг бэлэн</p>
+    <div class="polaroid"><img src="${p.img}" alt="${p.title}" /><p>${CAMERA.caption}</p><p class="polaroid-date">${SETTINGS.dateShort}</p></div>
+    <div class="photo-actions">
+      <button class="pill on" data-snap="save">${CAMERA.save}</button>
+      <button class="pill" data-snap="again">${CAMERA.again}</button>
+      <button class="pill" data-photo="all">Зургийн сан</button>
+    </div>
+  </div>`;
+}
+
+function cameraHTML(mode = 'view') {
+  if (mode === 'result') return polaroidHTML(camIdx);
+  return `<div class="snap">
+    <p class="photo-count">${CAMERA.title}</p>
+    <h2>Бэлэн үү?</h2>
+    <p class="photo-desc">${CAMERA.hint}</p>
+    <div class="viewfinder"><img src="${PHOTOS[camIdx].img}" alt="" /><i class="vf-corner tl"></i><i class="vf-corner tr"></i><i class="vf-corner bl"></i><i class="vf-corner br"></i><span class="vf-rec">● REC</span></div>
+    <div class="photo-actions">
+      <button class="pill on" data-snap="shoot">${CAMERA.shoot}</button>
+      <button class="pill" data-photo="all">Зургийн сан</button>
+    </div>
+  </div>`;
+}
+
+let camIdx = 0;
+let camShots = 0;
+function savePolaroid() {
+  const p = PHOTOS[camIdx];
+  const img = p.image || p.img;
+  const cv = document.createElement('canvas');
+  cv.width = 720;
+  cv.height = 900;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#fdf6ec';
+  g.fillRect(0, 0, 720, 900);
+  g.fillStyle = '#241a2c';
+  g.fillRect(48, 48, 624, 624);
+  const iw = img.naturalWidth || img.width || 624;
+  const ih = img.naturalHeight || img.height || 624;
+  const sc = Math.max(624 / iw, 624 / ih);
+  const dw = iw * sc;
+  const dh = ih * sc;
+  try {
+    g.drawImage(img, 48 + (624 - dw) / 2, 48 + (624 - dh) / 2, dw, dh);
+  } catch (err) {
+    // зураг зурагдаагүй ч polaroid хадгална
+  }
+  g.textAlign = 'center';
+  g.fillStyle = '#5a2c3c';
+  g.font = '600 62px Caveat, cursive';
+  g.fillText(CAMERA.caption, 360, 760);
+  g.fillStyle = '#b07088';
+  g.font = '700 26px Nunito, sans-serif';
+  g.fillText(SETTINGS.dateShort, 360, 812);
+  const done = (blob) => {
+    if (!blob) return toast('Зураг хадгалагдсангүй');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'hulan-polaroid.jpg';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('Зураг хадгалагдлаа ♥');
+  };
+  if (cv.toBlob) cv.toBlob(done, 'image/jpeg', 0.92);
 }
 
 function calendarHTML() {
@@ -185,16 +419,61 @@ function bookHTML() {
   </div>`;
 }
 
+function fmtTime(s) {
+  s = Math.max(0, Math.floor(s || 0));
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+
 function songHTML() {
+  const p = music.playing;
+  const paused = !p && music.time > 0;
+  const tr = music.track;
   return `<div class="song">
     <p class="photo-count">${SONG.subtitle}</p>
-    <h2>${SONG.title}</h2>
-    <p class="photo-desc">${SONG.text}</p>
-    <div class="photo-actions">
-      <button class="pill" data-music="toggle">${music.playing ? 'Таслах' : 'Тоглуулах'}</button>
-      <button class="pill" data-photo="all">Зургийн сан</button>
+    <h2 id="song-title">${tr.title}</h2>
+    <p class="song-artist" id="song-artist">${tr.artist} · ${music.trackIndex + 1}/${music.trackCount}</p>
+    <div class="progress" aria-hidden="true"><div class="progress-fill" id="song-fill"></div></div>
+    <div class="song-time"><span id="song-cur">0:00</span><span id="song-dur">0:00</span></div>
+    <div class="wave${p ? ' on' : ''}" id="song-wave" aria-hidden="true">${'<i></i>'.repeat(26)}</div>
+    <div class="photo-actions song-actions">
+      <button class="pill" data-music="prev" aria-label="Өмнөх дуу">⏮</button>
+      <button class="pill${p ? ' on' : ''}" data-music="play">▶ Тоглуулах</button>
+      <button class="pill${paused ? ' on' : ''}" data-music="pause">⏸ Түр зогсоох</button>
+      <button class="pill" data-music="next" aria-label="Дараах дуу">⏭</button>
+      <button class="pill" data-music="stop" aria-label="Зогсоох">⏹</button>
     </div>
+    <p class="song-state" id="song-state">${p ? 'Тоглож байна…' : paused ? 'Түр зогссон' : 'Зогссон'}</p>
+    <p class="photo-desc">${SONG.text}</p>
+    <div class="photo-actions"><button class="pill" data-photo="all">Зургийн сан</button></div>
   </div>`;
+}
+
+function updateSongModal() {
+  if (modal.hidden) return;
+  const box = modalBody.querySelector('.song');
+  if (!box) return;
+  const p = music.playing;
+  const paused = !p && music.time > 0;
+  const tr = music.track;
+  box.querySelectorAll('[data-music]').forEach((b) => {
+    const a = b.dataset.music;
+    b.classList.toggle('on', (a === 'play' && p) || (a === 'pause' && paused));
+  });
+  const st = box.querySelector('#song-state');
+  if (st) st.textContent = p ? 'Тоглож байна…' : paused ? 'Түр зогссон' : 'Зогссон';
+  const ti = box.querySelector('#song-title');
+  if (ti) ti.textContent = tr.title;
+  const ar = box.querySelector('#song-artist');
+  if (ar) ar.textContent = `${tr.artist} · ${music.trackIndex + 1}/${music.trackCount}`;
+  const dur = music.duration;
+  const fill = box.querySelector('#song-fill');
+  if (fill) fill.style.width = (dur > 0 ? Math.min(100, (music.time / dur) * 100) : 0) + '%';
+  const cur = box.querySelector('#song-cur');
+  if (cur) cur.textContent = fmtTime(music.time);
+  const du = box.querySelector('#song-dur');
+  if (du) du.textContent = fmtTime(dur);
+  const wave = box.querySelector('#song-wave');
+  if (wave) wave.classList.toggle('on', p);
 }
 
 /* ================= BOOT ================= */
@@ -205,7 +484,14 @@ async function boot() {
     document.fonts.load('700 205px Caveat'),
     document.fonts.load('800 38px Nunito'),
   ]).catch(() => {});
-  // Төгсгөлийн overlay-ийн текст
+  // Нүүр + төгсгөлийн overlay-ийн текст (admin өөрчлөлтийг хүндэтгэнэ)
+  document.title = `Our Little World — ${SETTINGS.name}`;
+  document.querySelector('.cover-title').textContent = SETTINGS.name;
+  document.querySelector('.cover-eyebrow').textContent = SETTINGS.eyebrow;
+  document.querySelector('.cover-sub').textContent = SETTINGS.coverSub;
+  document.querySelector('.brand-sub').textContent = SETTINGS.name;
+  $('enter').textContent = SETTINGS.enterLabel;
+  $('enter-silent').textContent = SETTINGS.silentLabel;
   $('finale-eyebrow').textContent = FINAL.eyebrow;
   $('finale-a').textContent = FINAL.names[0];
   $('finale-b').textContent = FINAL.names[1];
@@ -275,8 +561,9 @@ async function boot() {
   }
   updateNav();
 
-  /* ---------- camera flight ---------- */
-  function flyTo(pos, target, dur = 1.9) {
+  /* ---------- camera flight: муруй замаар, зөөлөн нуман хөдөлгөөн ---------- */
+  let curveSign = 1;
+  function flyTo(pos, target, dur = 1.9, onDone) {
     const k = aspectK();
     const toT = new THREE.Vector3(...target);
     const toP = new THREE.Vector3(...pos).sub(toT).multiplyScalar(k).add(toT);
@@ -284,29 +571,58 @@ async function boot() {
     const fromT = controls.target.clone();
     if (camTween) camTween.kill();
     controls.enabled = false;
+
+    // Шулуун биш: хажуу тийш ба дээш нуман муруй
+    const dist = fromP.distanceTo(toP);
+    const arcSide = Math.min(2.4, dist * 0.16);
+    const arcUp = Math.min(1.5, dist * 0.1);
+    curveSign = -curveSign;
+    const dir = toP.clone().sub(fromP);
+    const side = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0));
+    if (side.lengthSq() > 1e-6) side.normalize();
+    else side.set(1, 0, 0);
+    const mid = fromP.clone().add(toP).multiplyScalar(0.5);
+    mid.addScaledVector(side, arcSide * curveSign * (dist > 0.6 ? 1 : 0.12));
+    mid.y += arcUp + 0.06;
+    const curve = new THREE.QuadraticBezierCurve3(fromP, mid, toP);
+    const midT = fromT.clone().lerp(toT, 0.5);
+    midT.y += Math.min(0.35, dist * 0.025);
+    const tCurve = new THREE.QuadraticBezierCurve3(fromT, midT, toT);
+
+    // Close-up үед бага зэрэг zoom (fov буурна)
+    const baseFov = aspect < 0.8 ? 52 : 44;
+    const closeup = toP.distanceTo(toT) < 3.4;
+    const fov0 = camera.fov;
+    const fov1 = baseFov - (closeup ? 3 : 0);
+
     camTween = tween({
       duration: dur,
       onUpdate: (v) => {
-        camera.position.lerpVectors(fromP, toP, v);
-        controls.target.lerpVectors(fromT, toT, v);
+        curve.getPoint(v, camera.position);
+        tCurve.getPoint(v, controls.target);
+        camera.fov = fov0 + (fov1 - fov0) * v;
+        camera.updateProjectionMatrix();
         camera.lookAt(controls.target);
       },
       onComplete: () => {
         camTween = null;
+        camera.updateProjectionMatrix();
         controls.enabled = true;
         controls.update();
+        if (onDone) onDone();
       },
     });
   }
 
+  function showFinale() {
+    if (state !== 'final') return;
+    clearTimeout(finaleTimer);
+    finale.hidden = false;
+    setTimeout(() => finale.classList.add('show'), 40);
+  }
   function enterFinal() {
     state = 'final';
     world.setFinal(true);
-    clearTimeout(finaleTimer);
-    finaleTimer = setTimeout(() => {
-      finale.hidden = false;
-      requestAnimationFrame(() => finale.classList.add('show'));
-    }, 1100);
   }
   function hideFinale() {
     clearTimeout(finaleTimer);
@@ -324,9 +640,12 @@ async function boot() {
       world.setFinal(false);
       hideFinale();
       if (state === 'final') state = 'exploring';
+      flyTo(st.pos, st.target, dur);
+    } else {
+      // Галт уул эхэлж, камер холдож дуусмагц төгсгөлийн мессеж гарна
+      enterFinal();
+      flyTo(st.pos, st.target, Math.max(dur, 2.8), showFinale);
     }
-    flyTo(st.pos, st.target, dur);
-    if (st.final) enterFinal();
   }
 
   goStationRef = goStation;
@@ -350,6 +669,11 @@ async function boot() {
   musicBtn.addEventListener('click', () => {
     setMusic(!music.playing);
   });
+  // Товчны төлөв + progress bar дуутай синхрон (дуу тасрах, эхлэх үед)
+  setInterval(() => {
+    syncMusicBtn();
+    updateSongModal();
+  }, 300);
 
   finale.addEventListener('click', (e) => {
     if (e.target.closest('#finale-replay')) {
@@ -396,6 +720,28 @@ async function boot() {
   }
   function openLetter() {
     openModal(letterHTML());
+    startTypewriter();
+    startHearts();
+  }
+  function openAdmin() {
+    if (state !== 'admin' && !finale.hidden) {
+      hideFinale();
+      world.setFinal(false);
+    }
+    state = 'admin';
+    openModal(adminHTML());
+  }
+
+  // Admin товч (topbar) + ?admin=1
+  $('admin-btn').addEventListener('click', () => {
+    if (!entered) return;
+    if (state === 'admin') closeModal();
+    else openAdmin();
+  });
+  if (new URLSearchParams(location.search).has('admin')) {
+    setTimeout(() => {
+      if (entered) openAdmin();
+    }, 400);
   }
 
   function onEntryClick(entry) {
@@ -415,17 +761,35 @@ async function boot() {
       } else {
         openLetter();
       }
+    } else if (entry.kind === 'ball') {
+      state = 'ball';
+      world.glowBall();
+      flyTo(FOCUS.ball.pos, FOCUS.ball.target, 1.6);
+      setTimeout(() => {
+        if (state === 'ball') openModal(ballHTML());
+      }, 750);
+    } else if (entry.kind === 'jar') {
+      state = 'jar';
+      flyTo(FOCUS.jar.pos, FOCUS.jar.target, 1.6);
+      world.openJar();
+      setTimeout(() => {
+        if (state === 'jar') openModal(jarHTML());
+      }, 1050);
     } else if (entry.kind === 'cake') {
-      const first = world.blowCandles();
-      toast(first ? 'Хүсэл чинь биелэх болтугай ✦' : 'Хүсэл аль хэдийн биелсэн ✦');
+      state = 'cake';
+      flyTo(FOCUS.cake.pos, FOCUS.cake.target, 1.6);
+      setTimeout(() => {
+        if (state === 'cake') openModal(cakeHTML(world.cakeBlown ? world.cakeBlown() : false));
+      }, 500);
     } else if (entry.kind === 'camera') {
       state = 'camera';
       flyTo(FOCUS.camera.pos, FOCUS.camera.target, 1.5);
       setTimeout(() => {
-        if (state === 'camera') openModal(galleryHTML());
+        if (state === 'camera') openModal(cameraHTML('view'));
       }, 450);
     } else if (entry.kind === 'calendar') {
       state = 'calendar';
+      world.pulseCalendar();
       flyTo(FOCUS.calendar.pos, FOCUS.calendar.target, 1.5);
       setTimeout(() => {
         if (state === 'calendar') openModal(calendarHTML());
@@ -474,10 +838,107 @@ async function boot() {
       closeModal();
       return;
     }
-    const musicBtn2 = e.target.closest('[data-music]');
-    if (musicBtn2) {
-      setMusic(!music.playing);
-      musicBtn2.textContent = music.playing ? 'Таслах' : 'Тоглуулах';
+    const mBtn = e.target.closest('[data-music]');
+    if (mBtn) {
+      const act = mBtn.dataset.music;
+      if (act === 'play') music.play();
+      else if (act === 'pause') music.pause();
+      else if (act === 'stop') music.stop();
+      else if (act === 'next') music.next();
+      else if (act === 'prev') music.prev();
+      else setMusic(!music.playing);
+      syncMusicBtn();
+      updateSongModal();
+      return;
+    }
+    if (e.target.closest('[data-letter="skip"]')) {
+      finishTypewriter();
+      return;
+    }
+    const cBtn = e.target.closest('[data-cake]');
+    if (cBtn) {
+      const act = cBtn.dataset.cake;
+      if (act === 'blow') {
+        const first = world.blowCandles();
+        modalBody.querySelectorAll('.cflame').forEach((f, i) => setTimeout(() => f.classList.add('out'), 100 + i * 160));
+        const st = modalBody.querySelector('#cake-state');
+        if (st) st.textContent = first ? 'Фүүү… ✦' : 'Хүсэл аль хэдийн биелсэн ✦';
+        cBtn.disabled = true;
+        cBtn.classList.remove('on');
+        burstConfetti();
+        setTimeout(() => {
+          if (state === 'cake' && !modal.hidden) openModal(cakeHTML(true));
+        }, first ? 2000 : 500);
+      } else if (act === 'fireworks') {
+        closeModal();
+        goStation(5);
+      }
+      return;
+    }
+    const sBtn = e.target.closest('[data-snap]');
+    if (sBtn) {
+      const act = sBtn.dataset.snap;
+      if (act === 'shoot') {
+        world.flashCamera();
+        domFlash();
+        camIdx = camShots % PHOTOS.length;
+        camShots++;
+        sBtn.disabled = true;
+        setTimeout(() => {
+          if (state === 'camera' && !modal.hidden) openModal(cameraHTML('result'));
+        }, 950);
+      } else if (act === 'save') {
+        savePolaroid();
+      } else if (act === 'again') {
+        openModal(cameraHTML('view'));
+      }
+      return;
+    }
+    const aBtn = e.target.closest('[data-admin]');
+    if (aBtn) {
+      const act = aBtn.dataset.admin;
+      const stEl = modalBody.querySelector('#adm-state');
+      const say = (m) => {
+        if (stEl) stEl.textContent = m;
+      };
+      if (act === 'save') {
+        const map = collectAdmin(modalBody);
+        saveAdmin(map);
+        document.querySelector('.cover-title').textContent = SETTINGS.name;
+        document.querySelector('.cover-sub').textContent = SETTINGS.coverSub;
+        document.querySelector('.cover-eyebrow').textContent = SETTINGS.eyebrow;
+        document.querySelector('.brand-sub').textContent = SETTINGS.name;
+        document.title = `Our Little World — ${SETTINGS.name}`;
+        $('enter').textContent = SETTINGS.enterLabel;
+        $('enter-silent').textContent = SETTINGS.silentLabel;
+        $('finale-eyebrow').textContent = FINAL.eyebrow;
+        $('finale-a').textContent = FINAL.names[0];
+        $('finale-b').textContent = FINAL.names[1];
+        $('finale-title').textContent = FINAL.title;
+        $('finale-text').textContent = FINAL.text;
+        $('finale-replay').textContent = FINAL.replay;
+        $('finale-close').textContent = FINAL.close;
+        say('Хадгаллаа ✓ Дуу болон 3D нэрийг шинэчлэхийн тулд «Дахин ачаалах» дар.');
+      } else if (act === 'export') {
+        const map = collectAdmin(modalBody);
+        const blob = new Blob([JSON.stringify(map, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'hulan-content.json';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        say('JSON файл татагдлаа.');
+      } else if (act === 'import') {
+        const file = modalBody.querySelector('#adm-file');
+        if (file) file.click();
+      } else if (act === 'reset') {
+        resetAdmin();
+        say('Анхны төлөв рүү буцаалаа. «Дахин ачаалах» дар.');
+      } else if (act === 'reload') {
+        location.reload();
+      }
       return;
     }
     const btn = e.target.closest('[data-photo]');
@@ -485,6 +946,25 @@ async function boot() {
       const v = btn.dataset.photo;
       if (v === 'all') openModal(galleryHTML());
       else openPhoto(parseInt(v, 10));
+    }
+  });
+
+  modal.addEventListener('change', (e) => {
+    const file = e.target;
+    if (file && file.id === 'adm-file' && file.files && file.files[0]) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const map = JSON.parse(String(reader.result));
+          saveAdmin(map);
+          openModal(adminHTML());
+          const st = modalBody.querySelector('#adm-state');
+          if (st) st.textContent = 'JSON орууллаа ✓ «Дахин ачаалах» дар.';
+        } catch (err) {
+          toast('JSON уншигдсангүй');
+        }
+      };
+      reader.readAsText(file.files[0]);
     }
   });
 
@@ -527,6 +1007,7 @@ async function boot() {
 
     updateTweens(dt);
     if (controls.enabled) controls.update();
+    world.setCassetteSpin(music.playing);
     world.update(dt, t);
 
     hoverAcc += dt;
@@ -562,11 +1043,33 @@ async function boot() {
     }
     renderer.render(scene, camera);
   }
+  // Auto-start (screenshot/QA): ?go=0..5, ?focus=cassette, ?final=1, ?instant=1
+  {
+    const qp = new URLSearchParams(location.search);
+    if (qp.has('go') || qp.has('focus') || qp.has('final') || qp.has('instant')) {
+      const instant = qp.has('instant');
+      enter(false);
+      if (qp.has('go')) goStation(parseInt(qp.get('go'), 10) || 0, instant ? 0.2 : 3.4);
+      if (qp.has('focus') && FOCUS[qp.get('focus')]) {
+        const f = FOCUS[qp.get('focus')];
+        if (instant) flyTo(f.pos, f.target, 0.2);
+        else setTimeout(() => flyTo(f.pos, f.target, 1.5), 2600);
+      }
+      if (qp.has('final')) goStation(5, instant ? 0.2 : 2.8);
+      if (instant) {
+        advance(6);
+        if (qp.has('final')) advance(2.4);
+        document.getElementById('cover').style.display = 'none';
+        document.getElementById('loader').style.display = 'none';
+      }
+    }
+  }
   window.__world = {
     goStation,
     STATIONS,
     openPhoto,
     openLetter,
+    openAdmin,
     focus: flyTo,
     enterFinal,
     clickAt,

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { tween, easeOutCubic, easeInOutCubic } from './tween.js';
+import { tween, easeOutCubic, easeInOutCubic, easeOutBack } from './tween.js';
 
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -37,7 +37,7 @@ export function createWorld(scene, T, photos, M = {}) {
   tableLight.position.set(0.2, 2.6, 0.9);
   scene.add(tableLight);
 
-  const treeLight = new THREE.PointLight('#ff7ba6', 6, 9, 2);
+  const treeLight = new THREE.PointLight('#ff7ba6', 7.5, 11, 2);
   treeLight.position.set(-4.2, 3.1, -2.0);
   scene.add(treeLight);
 
@@ -67,6 +67,7 @@ export function createWorld(scene, T, photos, M = {}) {
 
   /* ================= GLB MODELS ================= */
   const has = (n) => !!(M && M[n]);
+  const swayers = []; // салхинд найгах өвс, бут
 
   // Моделийг өгөгдсөн хэмжээнд тааруулж, доод төвийг (0,0,0) болгоно.
   function model(name, { size = 1, mode = 'height' } = {}) {
@@ -356,6 +357,28 @@ export function createWorld(scene, T, photos, M = {}) {
   nameSprite.scale.set(26, 9.2, 1);
   nameSprite.position.y = -5.6;
   skyGroup.add(nameSprite);
+  // Төгсгөлд нэрний эргэн тойронд зүрхэн хүрээ (гэрэлт цэгүүд)
+  const nameRing = new THREE.Group();
+  skyGroup.add(nameRing);
+  const ringSprites = [];
+  for (let i = 0; i < 14; i++) {
+    const s = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: T.glow,
+        color: i % 2 ? '#ffd98c' : '#ff8fb0',
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+      })
+    );
+    s.scale.setScalar(1.6);
+    nameRing.add(s);
+    ringSprites.push({ s, a: (i / 14) * TAU });
+  }
+  nameRing.visible = false;
+  let ringOn = 0;
   group.add(skyGroup);
   updaters.push((dt, t) => {
     const s = 1 + Math.sin(t * 1.4) * 0.03;
@@ -376,6 +399,27 @@ export function createWorld(scene, T, photos, M = {}) {
     skyGroup.scale.setScalar(THREE.MathUtils.clamp(a / 0.95, 0.55, 1));
   };
   resizeSky();
+
+  /* ================= FAR MOUNTAINS ================= */
+  {
+    const mtA = std('#211d52', { roughness: 1, flatShading: true });
+    const mtB = std('#2b2466', { roughness: 1, flatShading: true });
+    const spots = [
+      [-64, -70, 22, 13],
+      [-38, -76, 18, 10],
+      [-14, -82, 26, 15],
+      [14, -78, 20, 12],
+      [40, -72, 24, 14],
+      [66, -66, 18, 11],
+      [-86, -62, 16, 9],
+    ];
+    spots.forEach(([x, z, w, h], i) => {
+      const m = new THREE.Mesh(new THREE.ConeGeometry(w, h, 5, 1), i % 2 ? mtA : mtB);
+      m.position.set(x, h / 2 - 2.6, z);
+      m.rotation.y = rand(0, TAU);
+      group.add(m);
+    });
+  }
 
   /* ================= GROUND ================= */
   const ground = new THREE.Mesh(
@@ -482,12 +526,22 @@ export function createWorld(scene, T, photos, M = {}) {
       const b = model('bush', { size: rand(0.8, 1.3) });
       b.position.set(x, 0, z);
       b.rotation.y = rand(0, TAU);
+      b.userData.sway = { p: rand(0, TAU), r: rand(0.025, 0.055) };
+      swayers.push(b);
       b.traverse((o) => {
         if (o.isMesh) o.castShadow = false;
       });
       group.add(b);
     });
   }
+  // Салхи: өвс, бут зөөлөн найгана
+  updaters.push((dt, t) => {
+    for (const s of swayers) {
+      const w = s.userData.sway;
+      s.rotation.z = Math.sin(t * 1.15 + w.p) * w.r + Math.sin(t * 2.3 + w.p * 2) * w.r * 0.3;
+      s.rotation.x = Math.cos(t * 0.85 + w.p * 1.7) * w.r * 0.55;
+    }
+  });
   // GLB: өвсний ширхэг (ширээний эргэн тойронд)
   if (has('grass')) {
     const n = LOW ? 7 : 16;
@@ -497,6 +551,8 @@ export function createWorld(scene, T, photos, M = {}) {
       const gp = model('grass', { size: 2.3, mode: 'max' });
       gp.position.set(Math.cos(a) * r, 0, Math.sin(a) * r * 0.82 - 0.7);
       gp.rotation.y = rand(0, TAU);
+      gp.userData.sway = { p: rand(0, TAU), r: rand(0.018, 0.04) };
+      swayers.push(gp);
       gp.traverse((o) => {
         if (o.isMesh) {
           o.castShadow = false;
@@ -560,8 +616,16 @@ export function createWorld(scene, T, photos, M = {}) {
   }
   tree.add(branch(V3(0, 3.1, 0.15), V3(-1.8, 3.74, 1.28), 0.15));
   tree.add(branch(V3(0, 3.3, 0.15), V3(1.85, 3.86, 1.4), 0.15));
+  tree.add(branch(V3(0, 4.0, 0.1), V3(-1.2, 5.2, -0.5), 0.12));
+  tree.add(branch(V3(0, 4.2, 0.1), V3(1.2, 5.3, -0.4), 0.12));
+  tree.add(branch(V3(0, 4.6, 0.1), V3(0.3, 6.2, 0.3), 0.11));
+  tree.add(branch(V3(-1.8, 3.74, 1.28), V3(-2.5, 4.5, 2.0), 0.075));
+  tree.add(branch(V3(1.85, 3.86, 1.4), V3(2.5, 4.6, 2.05), 0.075));
 
-  const canopyTones = ['#d4608c', '#b94a7a', '#c95684', '#e283a4', '#e07a9e', '#a63f6f', '#9c3a68'];
+  const canopyTones = [
+    '#d4608c', '#b94a7a', '#c95684', '#e283a4', '#e07a9e', '#a63f6f', '#9c3a68',
+    '#f09cba', '#ea8fb0', '#f2a6c0', '#e58aa8', '#f4b2c8',
+  ];
   const canopyBlobs = [
     [0, 6.2, 0.1, 2.0],
     [-1.6, 5.6, 0.4, 1.45],
@@ -570,6 +634,11 @@ export function createWorld(scene, T, photos, M = {}) {
     [-0.6, 5.9, 1.1, 1.15],
     [0.9, 6.4, 1.1, 0.95],
     [-0.3, 6.9, -0.9, 1.3],
+    [-1.9, 6.6, -0.4, 1.15],
+    [1.9, 6.7, -0.5, 1.1],
+    [0.1, 8.3, 0.1, 0.95],
+    [-1.0, 5.2, 1.6, 0.8],
+    [1.1, 5.4, 1.5, 0.75],
   ];
   canopyBlobs.forEach(([x, y, z, r], i) => {
     const m = new THREE.Mesh(
@@ -583,7 +652,7 @@ export function createWorld(scene, T, photos, M = {}) {
   });
 
   /* ================= FAIRY LIGHTS ================= */
-  const bulbGeo = new THREE.SphereGeometry(0.045, 8, 6);
+  const bulbGeo = new THREE.SphereGeometry(0.052, 8, 6);
   const bulbMat = new THREE.MeshBasicMaterial({ color: '#fff2d8', fog: false, toneMapped: false });
   const bulbColors = ['#ffe7b8', '#ffb3c8', '#fff1d6', '#ffc99a'].map((c) => new THREE.Color(c));
 
@@ -612,9 +681,9 @@ export function createWorld(scene, T, photos, M = {}) {
     const gm = new THREE.PointsMaterial({
       map: T.glow,
       color,
-      size: 0.7,
+      size: 0.92,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.95,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       sizeAttenuation: true,
@@ -625,7 +694,7 @@ export function createWorld(scene, T, photos, M = {}) {
     glow.frustumCulled = false;
     group.add(mesh, glow);
     updaters.push((dt, t) => {
-      gm.opacity = 0.74 + 0.22 * Math.sin(t * 2.1 + phase);
+      gm.opacity = 0.8 + 0.2 * Math.sin(t * 2.1 + phase) + 0.05 * Math.sin(t * 5.3 + phase * 2);
     });
   }
 
@@ -661,19 +730,64 @@ export function createWorld(scene, T, photos, M = {}) {
   tabletop.receiveShadow = true;
   table.add(tabletop);
 
+  // Даавуун бүрээс: ширээн дээр тэгш, ирмэгээс нугалж унасан үрчлээстэй mesh
   const g = T.gingham;
-  const clothSideZ = std('#ffffff', { map: g.sideZ, roughness: 0.95 });
-  const clothSideX = std('#ffffff', { map: g.sideX, roughness: 0.95 });
-  const clothTop = std('#ffffff', { map: g.top, roughness: 0.95 });
-  const clothUnder = std('#c9a58f');
-  const cloth = new THREE.Mesh(
-    new THREE.BoxGeometry(3.36, 0.42, 1.66),
-    [clothSideX, clothSideX, clothTop, clothUnder, clothSideZ, clothSideZ]
-  );
-  cloth.position.y = TOP - 0.21;
-  cloth.castShadow = true;
-  cloth.receiveShadow = true;
-  table.add(cloth);
+  {
+    const tx = 1.62;
+    const tz = 0.77;
+    const dropX = 0.4;
+    const dropZ = 0.36;
+    const foldR = 0.085;
+    const clothW = (tx + dropX) * 2;
+    const clothD = (tz + dropZ) * 2;
+    const geo = new THREE.PlaneGeometry(clothW, clothD, 72, 48);
+    geo.rotateX(-Math.PI / 2);
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i);
+      const z = p.getZ(i);
+      const sx = Math.sign(x) || 1;
+      const sz = Math.sign(z) || 1;
+      const ox = Math.max(0, Math.abs(x) - tx);
+      const oz = Math.max(0, Math.abs(z) - tz);
+      const o = Math.hypot(ox, oz);
+      let y = TOP;
+      let dx = 0;
+      let dz = 0;
+      // Ширээн дээрх хэсгийн бага зэргийн долгион
+      const rip = Math.sin(x * 2.6 + z * 1.7) * 0.006 + Math.sin(z * 3.1 - x * 1.1) * 0.004;
+      y += rip;
+      if (o > 0) {
+        const dirX = ox > 0 ? sx * (ox / o) : 0;
+        const dirZ = oz > 0 ? sz * (oz / o) : 0;
+        const arc = Math.min(o, foldR);
+        const hang = Math.max(0, o - foldR);
+        const a = (arc / foldR) * (Math.PI / 2);
+        y = TOP - foldR * (1 - Math.cos(a)) - hang * 0.98;
+        // Унасан хэсгийн үрчлээ: ирмэгийн дагуу долгиолно
+        const along = ox > 0 ? z : x;
+        const foldAmp = hang > 0 ? Math.min(0.05, hang * 0.35) : 0;
+        const fold =
+          Math.sin(along * 11 + (ox > 0 ? sz * 1.3 : sx * 2.1)) * 0.65 +
+          Math.sin(along * 21 + 0.7) * 0.25 +
+          Math.sin(along * 5 + 1.9) * 0.35;
+        const out = fold * foldAmp;
+        y += out * 0.9;
+        dx += dirX * (Math.sin(along * 9 + o * 20) * 0.018 * (hang > 0 ? 1 : 0) - out * 0.55);
+        dz += dirZ * (Math.sin(along * 8 + o * 17) * 0.018 * (hang > 0 ? 1 : 0) - out * 0.55);
+        if (ox > 0 && oz > 0) y -= ox * oz * 0.35;
+      }
+      p.setXYZ(i, x + dx, y, z + dz);
+    }
+    geo.computeVertexNormals();
+    const cloth = new THREE.Mesh(
+      geo,
+      std('#ffffff', { map: g.draped, roughness: 0.92, metalness: 0, side: THREE.DoubleSide })
+    );
+    cloth.castShadow = true;
+    cloth.receiveShadow = true;
+    table.add(cloth);
+  }
 
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
@@ -772,15 +886,21 @@ export function createWorld(scene, T, photos, M = {}) {
     if (giftOpen) return false;
     giftOpen = true;
     tween({
-      duration: 1.15,
-      ease: easeOutCubic,
+      duration: 1.4,
+      ease: easeInOutCubic,
       onUpdate: (k) => {
-        lid.rotation.x = -1.95 * k;
-        lid.position.y = 0.42 + Math.sin(k * Math.PI) * 0.38 + k * 0.1;
-        letter.position.y = 0.12 + k * 0.7;
-        letter.rotation.x = -k * 0.32;
-        giftGlow.material.opacity = Math.min(1, k * 1.5) * 0.85;
-        giftGlow.scale.setScalar(1.2 + k * 0.9);
+        // Таг бага зэрэг хэтрээд буцаж суух (bounce)
+        const kb = Math.min(1.12, k < 0.75 ? easeOutBack(k / 0.75) : 1 + Math.sin((k - 0.75) / 0.25 * Math.PI) * 0.04);
+        const kc = Math.min(1, k);
+        lid.rotation.x = -1.95 * kb;
+        lid.position.y = 0.42 + Math.sin(kc * Math.PI) * 0.4 + kb * 0.1;
+        const lt = Math.max(0, (kc - 0.25) / 0.75);
+        letter.position.y = 0.12 + lt * 0.78;
+        letter.rotation.x = -lt * 0.32;
+        letter.rotation.y = Math.sin(lt * Math.PI) * 0.12;
+        letter.position.z = Math.sin(lt * Math.PI) * 0.05;
+        giftGlow.material.opacity = Math.min(1, kc * 1.5) * 0.85;
+        giftGlow.scale.setScalar(1.2 + kc * 0.9);
       },
     });
     return true;
@@ -853,11 +973,15 @@ export function createWorld(scene, T, photos, M = {}) {
     cake.add(glow);
     flames.push({ flame, glow, phase: rand(0, TAU) });
   }
+  // Лааны дулаан гэрэл
+  const cakeLight = new THREE.PointLight('#ffb35a', 2.2, 2.8, 2);
+  cakeLight.position.set(0, 0.62, 0);
+  cake.add(cakeLight);
   let cakeBlown = false;
   function blowCandles() {
     if (cakeBlown) return false;
     cakeBlown = true;
-    // үлээх утаа: жижиг гэрэлт үүл
+    // Лаанууд нэг нэгээрээ унтарна; утааны жижиг үүл гарна
     const puffs = [];
     for (const f of flames) {
       const p = new THREE.Sprite(
@@ -865,7 +989,7 @@ export function createWorld(scene, T, photos, M = {}) {
           map: T.glow,
           color: '#d9d2ff',
           transparent: true,
-          opacity: 0.7,
+          opacity: 0,
           depthWrite: false,
           blending: THREE.AdditiveBlending,
           toneMapped: false,
@@ -876,20 +1000,23 @@ export function createWorld(scene, T, photos, M = {}) {
       cake.add(p);
       puffs.push({ p, x: f.glow.position.x, y: f.glow.position.y });
     }
+    const total = 2.2;
     tween({
-      duration: 1.3,
-      ease: easeOutCubic,
+      duration: total,
+      ease: (x) => x,
       onUpdate: (k) => {
-        for (const f of flames) {
-          const s = Math.max(0.0001, 1 - k * 1.6);
+        for (let i = 0; i < flames.length; i++) {
+          const f = flames[i];
+          const ki = Math.max(0, Math.min(1, (k * total - i * 0.32) / 0.34));
+          const s = Math.max(0.0001, 1 - ki * 1.35);
           f.flame.scale.setScalar(s);
           f.glow.material.opacity = 0.9 * s;
+          const pf = puffs[i];
+          pf.p.position.set(pf.x + Math.sin(ki * 5 + pf.y * 30) * 0.06, pf.y + ki * 0.55, pf.p.position.z);
+          pf.p.scale.setScalar(0.22 + ki * 0.5);
+          pf.p.material.opacity = ki > 0 ? 0.7 * (1 - ki) : 0;
         }
-        for (const pf of puffs) {
-          pf.p.position.set(pf.x + Math.sin(k * 5 + pf.y * 30) * 0.06, pf.y + k * 0.55, pf.p.position.z);
-          pf.p.scale.setScalar(0.22 + k * 0.5);
-          pf.p.material.opacity = 0.7 * (1 - k);
-        }
+        cakeLight.intensity = 2.2 * Math.max(0, 1 - k * 1.25);
       },
       onComplete: () => {
         for (const pf of puffs) cake.remove(pf.p);
@@ -915,6 +1042,11 @@ export function createWorld(scene, T, photos, M = {}) {
   calPage.position.set(0, 0.355, 0.0145);
   cal.add(calPage);
   addInteractive(cal, { kind: 'calendar', hoverScale: 1.08 });
+  const calBaseRot = { x: cal.rotation.x, y: cal.rotation.y };
+  let calPulse = 0;
+  function pulseCalendar() {
+    calPulse = 1;
+  }
 
   /* ---------- tea cups ---------- */
   for (const [cx, cz] of [[0.18, 0.6], [0.3, 0.66]]) {
@@ -961,28 +1093,104 @@ export function createWorld(scene, T, photos, M = {}) {
     table.add(cam);
     addInteractive(cam, { kind: 'camera', hoverScale: 1.1 });
   }
+  // Камерын flash (дарвал анивчина)
+  const camFlash = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: T.glow,
+      color: '#fff6e8',
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    })
+  );
+  camFlash.position.set(0.62, TOP + 0.32, 0.66);
+  camFlash.scale.setScalar(0.2);
+  table.add(camFlash);
+  const flashLight = new THREE.PointLight('#fff2e0', 0, 7, 2);
+  flashLight.position.set(0.62, TOP + 0.55, 0.85);
+  table.add(flashLight);
+  let flashT = 0;
+  function flashCamera() {
+    flashT = 1;
+  }
 
-  /* ---------- cassette player (GLB, Jason Toff) ---------- */
+  /* ---------- cassette player (GLB, Jason Toff) + цонх, эргэлддэг ороомог ---------- */
+  const cassette = new THREE.Group();
+  cassette.position.set(0.38, TOP, -0.5);
+  cassette.rotation.y = 0.2;
+  table.add(cassette);
   if (has('cassette')) {
-    const cas = model('cassette', { size: 0.4, mode: 'max' });
-    cas.position.set(0.38, TOP, -0.5);
-    cas.rotation.y = 0.2;
-    table.add(cas);
-    addInteractive(cas, { kind: 'cassette', hoverScale: 1.08 });
+    cassette.add(model('cassette', { size: 0.4, mode: 'max' }));
   } else {
-    const cas = new THREE.Group();
-    cas.position.set(0.38, TOP, -0.5);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.07, 0.22), std('#f3b7c8', { roughness: 0.5 }));
-    body.position.y = 0.035;
-    body.castShadow = true;
-    cas.add(body);
-    for (const sx of [-0.08, 0.08]) {
-      const spool = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.02, 12), std('#3a2a36'));
-      spool.position.set(sx, 0.075, 0);
-      cas.add(spool);
+    // Fallback: винтиж загварын cassette player (ягаан хайрцаг биш)
+    const shell = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.26, 4, 2, 2), std('#e9ded2', { roughness: 0.55 }));
+    shell.position.y = 0.08;
+    shell.castShadow = true;
+    cassette.add(shell);
+    const darkMat = std('#2a2028', { roughness: 0.5 });
+    for (const sx of [-0.13, 0.13]) {
+      for (let i = 0; i < 5; i++) {
+        const slot = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.012, 0.012), darkMat);
+        slot.position.set(sx, 0.05 + i * 0.022, 0.131);
+        cassette.add(slot);
+      }
     }
-    table.add(cas);
-    addInteractive(cas, { kind: 'cassette', hoverScale: 1.08 });
+    ['#ffd98c', '#ff8fb0', '#fff0df', '#c79cff', '#ff8fb0'].forEach((c, i) => {
+      const b = new THREE.Mesh(
+        new THREE.BoxGeometry(0.032, 0.02, 0.03),
+        std(c, { roughness: 0.4, emissive: c, emissiveIntensity: 0.2 })
+      );
+      b.position.set(-0.14 + i * 0.055, 0.167, -0.09);
+      cassette.add(b);
+    });
+    const handle = new THREE.Mesh(
+      new THREE.TorusGeometry(0.12, 0.012, 6, 16, Math.PI),
+      std('#c9b6a6', { roughness: 0.4, metalness: 0.3 })
+    );
+    handle.position.set(0, 0.16, -0.02);
+    handle.rotation.y = Math.PI / 2;
+    cassette.add(handle);
+  }
+  // Кассетны цонх + эргэлддэг ороомог (декийн дээд талд)
+  cassette.updateMatrixWorld(true);
+  const casBox = new THREE.Box3().setFromObject(cassette);
+  const casTop = casBox.max.y - TOP + 0.004;
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.012, 0.14), std('#3a2c36', { roughness: 0.4 }));
+  panel.position.set(0, casTop, 0.01);
+  cassette.add(panel);
+  const reels = [];
+  for (const sx of [-0.058, 0.058]) {
+    const reel = new THREE.Group();
+    reel.position.set(sx, casTop + 0.012, 0.01);
+    const hub = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.03, 0.03, 0.008, 16),
+      std('#fff0df', { roughness: 0.5, emissive: '#4a3a2a', emissiveIntensity: 0.3 })
+    );
+    reel.add(hub);
+    const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.011, 12), std('#2a2028', { roughness: 0.5 }));
+    reel.add(hole);
+    for (let k = 0; k < 3; k++) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.01, 0.012), std('#3a2c36', { roughness: 0.5 }));
+      spoke.rotation.y = (k / 3) * Math.PI;
+      reel.add(spoke);
+    }
+    cassette.add(reel);
+    reels.push(reel);
+  }
+  const casGlass = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.25, 0.15),
+    new THREE.MeshBasicMaterial({ color: '#bfe4ff', transparent: true, opacity: 0.16, depthWrite: false })
+  );
+  casGlass.rotation.x = -Math.PI / 2;
+  casGlass.position.set(0, casTop + 0.026, 0.01);
+  cassette.add(casGlass);
+  addInteractive(cassette, { kind: 'cassette', hoverScale: 1.08 });
+  let cassetteSpin = false;
+  let cassetteSpinNow = 0;
+  function setCassetteSpin(on) {
+    cassetteSpin = on;
   }
 
   /* ---------- extra present (GLB) ---------- */
@@ -993,34 +1201,141 @@ export function createWorld(scene, T, photos, M = {}) {
     table.add(pr);
   }
 
-  /* ---------- glass jar (GLB) + галнуур ---------- */
+  /* ---------- memory jar: шилэн сав + таг + дотор гэрлүүд (дардаг) ---------- */
+  const jarGroup = new THREE.Group();
+  jarGroup.position.set(-1.38, TOP, 0.44);
+  table.add(jarGroup);
   if (has('jar')) {
     const jar = model('jar', { size: 0.32 });
-    jar.position.set(-1.38, TOP, 0.44);
     jar.traverse((o) => {
       if (o.isMesh) o.castShadow = false;
     });
-    table.add(jar);
-    for (let i = 0; i < 3; i++) {
-      const jg = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          map: T.glow,
-          color: '#ffd08a',
-          transparent: true,
-          opacity: 0.85,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending,
-          toneMapped: false,
-        })
-      );
-      jg.position.set(-1.38 + (i - 1) * 0.05, TOP + 0.1 + (i % 2) * 0.05, 0.44 + ((i % 2) - 0.5) * 0.06);
-      jg.scale.setScalar(0.2);
-      table.add(jg);
-      updaters.push((dt, t) => {
-        jg.material.opacity = 0.55 + 0.35 * Math.sin(t * 2.2 + i * 2.1);
-      });
-    }
+    jarGroup.add(jar);
+  } else {
+    const glass = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.085, 0.085, 0.22, 16, 1, true),
+      new THREE.MeshStandardMaterial({ color: '#cfe4ff', transparent: true, opacity: 0.28, roughness: 0.05, side: THREE.DoubleSide })
+    );
+    glass.position.y = 0.11;
+    jarGroup.add(glass);
   }
+  const jarLid = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.075, 0.08, 0.035, 16),
+    std('#d9a3b8', { roughness: 0.45, metalness: 0.25 })
+  );
+  jarLid.position.y = 0.29;
+  jarLid.castShadow = true;
+  jarGroup.add(jarLid);
+  const jarKnob = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), std('#ffd9c4', { roughness: 0.4 }));
+  jarKnob.position.y = 0.03;
+  jarLid.add(jarKnob);
+  const jarGlows = [];
+  for (let i = 0; i < 5; i++) {
+    const jg = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: T.glow,
+        color: i % 2 ? '#ffd08a' : '#ff9fc0',
+        transparent: true,
+        opacity: 0.8,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+      })
+    );
+    jg.position.set(rand(-0.045, 0.045), 0.08 + i * 0.03, rand(-0.045, 0.045));
+    jg.scale.setScalar(0.14);
+    jarGroup.add(jg);
+    jarGlows.push({ sp: jg, base: jg.position.clone(), p: rand(0, TAU), out: rand(0.22, 0.5) });
+  }
+  let jarOpen = false;
+  let jarOpenT = 0;
+  function openJar() {
+    if (jarOpen) return false;
+    jarOpen = true;
+    jarOpenT = 1;
+    return true;
+  }
+  addInteractive(jarGroup, { kind: 'jar', hoverScale: 1.07 });
+
+  /* ---------- шидэт болмболгийн бөмбөлөг (crystal ball) ---------- */
+  const ball = new THREE.Group();
+  ball.position.set(1.36, TOP, 0.42);
+  table.add(ball);
+  const ballBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.11, 0.145, 0.06, 18),
+    std('#d9a3b8', { roughness: 0.45, metalness: 0.25 })
+  );
+  ballBase.position.y = 0.03;
+  ballBase.castShadow = true;
+  ball.add(ballBase);
+  const ballCoreMat = new THREE.MeshStandardMaterial({
+    color: '#ff9cc8',
+    emissive: '#ff4f9a',
+    emissiveIntensity: 0.45,
+    roughness: 0.15,
+    metalness: 0.05,
+    transparent: true,
+    opacity: 0.94,
+  });
+  const ballOrb = new THREE.Mesh(new THREE.SphereGeometry(0.125, 24, 18), ballCoreMat);
+  ballOrb.position.y = 0.19;
+  ballOrb.castShadow = true;
+  ball.add(ballOrb);
+  const ballGlass = new THREE.Mesh(
+    new THREE.SphereGeometry(0.139, 24, 18),
+    new THREE.MeshStandardMaterial({
+      color: '#c9a8ff',
+      roughness: 0.04,
+      metalness: 0,
+      transparent: true,
+      opacity: 0.24,
+      emissive: '#5a2a9a',
+      emissiveIntensity: 0.3,
+    })
+  );
+  ballGlass.position.y = 0.19;
+  ball.add(ballGlass);
+  const ballLight = new THREE.PointLight('#ff6fb0', 0.4, 3.4, 2);
+  ballLight.position.set(0, 0.24, 0);
+  ball.add(ballLight);
+  const ballGlow = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: T.glow,
+      color: '#ff8ec8',
+      transparent: true,
+      opacity: 0.3,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    })
+  );
+  ballGlow.position.set(0, 0.19, 0);
+  ballGlow.scale.setScalar(0.7);
+  ball.add(ballGlow);
+  const ballSparkles = [];
+  for (let i = 0; i < 12; i++) {
+    const sp = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: T.glow,
+        color: i % 2 ? '#ffd9ec' : '#c9a8ff',
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+      })
+    );
+    sp.scale.setScalar(rand(0.06, 0.12));
+    ball.add(sp);
+    ballSparkles.push({ sp, a: rand(0, TAU), r: rand(0.1, 0.34), y: rand(0.12, 0.55), s: rand(0.5, 1.5) });
+  }
+  let ballOn = false;
+  let ballT = 0;
+  function glowBall() {
+    ballOn = true;
+    ballT = 1;
+  }
+  addInteractive(ball, { kind: 'ball', hoverScale: 1.08 });
 
   /* ---------- empty picture frame (GLB) + зураг ---------- */
   if (has('frame')) {
@@ -1077,16 +1392,31 @@ export function createWorld(scene, T, photos, M = {}) {
   topPage.rotation.x = -Math.PI / 2;
   topPage.position.set(0.015, 0.1015, 0);
   book.add(topPage);
+  // Эргэх хуудас
+  const pageFlip = new THREE.Group();
+  pageFlip.position.set(-0.27, 0.095, 0);
+  book.add(pageFlip);
+  const flipMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.5, 0.37),
+    std('#fff6e6', { roughness: 0.95, side: THREE.DoubleSide, emissive: '#4a3a2a', emissiveIntensity: 0.25 })
+  );
+  flipMesh.rotation.x = -Math.PI / 2;
+  flipMesh.position.set(0.27, 0, 0);
+  pageFlip.add(flipMesh);
   let bookOpened = false;
   function openBook() {
     if (bookOpened) return false;
     bookOpened = true;
     tween({
-      duration: 1.15,
-      ease: easeOutCubic,
+      duration: 1.3,
+      ease: easeInOutCubic,
       onUpdate: (k) => {
         bookLid.rotation.z = k * 2.25;
         bookLid.position.y = 0.105 + Math.sin(k * Math.PI) * 0.05;
+        const pk = Math.max(0, Math.min(1, (k - 0.28) / 0.72));
+        const pe = pk < 0.5 ? 2 * pk * pk : 1 - Math.pow(-2 * pk + 2, 2) / 2;
+        pageFlip.rotation.z = pe * Math.PI * 0.98;
+        pageFlip.position.y = 0.095 + Math.sin(pe * Math.PI) * 0.05;
       },
     });
     return true;
@@ -1102,15 +1432,29 @@ export function createWorld(scene, T, photos, M = {}) {
     const p = garland.getPoint(t);
     const root = new THREE.Group();
     root.position.copy(p);
-    const stringLen = 0.2 + (i % 2) * 0.06;
+    const stringLen = 0.2 + (i % 2) * 0.07;
+    const frameW = 0.72;
+    const frameH = 0.86;
+    const frameCenterY = -(stringLen + frameH / 2);
+    const frameTopY = frameCenterY + frameH / 2;
 
-    const str = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, stringLen, 4), wireMat);
-    str.position.y = -stringLen / 2;
-    root.add(str);
-
-    const clip = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.035), std('#c98a5a', { roughness: 0.6 }));
-    clip.position.set(0, -stringLen * 0.6, 0.01);
-    root.add(clip);
+    // V хэлбэрийн хоёр утас + модон хавчуур (хоёр дээд буланд)
+    for (const sx of [-1, 1]) {
+      const topX = sx * (frameW / 2 - 0.07);
+      const a = V3(0, -0.01, 0);
+      const b = V3(topX, frameTopY, 0.006);
+      const len = a.distanceTo(b);
+      const str = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, len, 4), wireMat);
+      str.position.copy(a).add(b).multiplyScalar(0.5);
+      str.quaternion.setFromUnitVectors(V3(0, 1, 0), b.clone().sub(a).normalize());
+      root.add(str);
+      const clip = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.075, 0.032), std('#c98a5a', { roughness: 0.65 }));
+      clip.position.set(topX, frameTopY - 0.014, 0.02);
+      root.add(clip);
+      const clipTop = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.02, 0.038), std('#a86c40', { roughness: 0.6 }));
+      clipTop.position.set(topX, frameTopY + 0.022, 0.02);
+      root.add(clipTop);
+    }
 
     const map = T.polaroid(ph.image, ph.label, ph.zoom ? 1.6 : 1.06);
     const frameMat = std('#ffffff', {
@@ -1121,21 +1465,26 @@ export function createWorld(scene, T, photos, M = {}) {
       emissiveMap: map,
       emissiveIntensity: 0.26,
     });
-    const frame = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.86), frameMat);
-    frame.position.y = -(stringLen + 0.43);
+    // Цагаан цаасан хавтан (ар тал)
+    const backing = new THREE.Mesh(new THREE.BoxGeometry(frameW, frameH, 0.012), std('#f4ead8', { roughness: 0.9 }));
+    backing.position.set(0, frameCenterY, -0.009);
+    root.add(backing);
+    const frame = new THREE.Mesh(new THREE.PlaneGeometry(frameW, frameH), frameMat);
+    frame.position.set(0, frameCenterY, 0.002);
     frame.castShadow = false;
     root.add(frame);
 
-    const entryRoot = root;
-    root.userData.bob = { phase: rand(0, TAU), rotZ: rand(-0.07, 0.07), baseY: root.position.y };
+    // Салхинд найгах pendulum
+    root.userData.bob = { phase: rand(0, TAU), rotZ: rand(-0.06, 0.06), baseY: root.position.y };
     updaters.push((dt, tt) => {
       const bob = root.userData.bob;
-      root.rotation.z = bob.rotZ + Math.sin(tt * 0.9 + bob.phase) * 0.035;
-      root.rotation.y = Math.sin(tt * 0.7 + bob.phase) * 0.055;
-      root.position.y = bob.baseY + Math.sin(tt * 1.1 + bob.phase) * 0.012;
+      root.rotation.z = bob.rotZ + Math.sin(tt * 1.05 + bob.phase) * 0.05;
+      root.rotation.x = Math.sin(tt * 0.85 + bob.phase * 1.3) * 0.04;
+      root.rotation.y = Math.sin(tt * 0.6 + bob.phase) * 0.075;
+      root.position.y = bob.baseY + Math.sin(tt * 1.1 + bob.phase) * 0.01;
     });
-    addInteractive(entryRoot, { kind: 'photo', index: i, hoverScale: 1.1, glowMat: frameMat });
-    group.add(entryRoot);
+    addInteractive(root, { kind: 'photo', index: i, hoverScale: 1.1, glowMat: frameMat });
+    group.add(root);
   });
 
   /* ================= BALLOONS ================= */
@@ -1252,40 +1601,77 @@ export function createWorld(scene, T, photos, M = {}) {
   fwPoints.visible = false;
   fwPoints.renderOrder = 2;
   group.add(fwPoints);
-  const fwPalette = ['#ffd98c', '#ff8fb0', '#f5a6c5', '#fff0df', '#c79cff', '#ff6b8a'].map((c) => new THREE.Color(c));
+  // Галт уулын гэрэл: цэцэрлэгийг түр гэрэлтүүлнэ
+  const fwLight = new THREE.PointLight('#ff9fc0', 0, 48, 2);
+  fwLight.position.set(0, 11, -9);
+  group.add(fwLight);
+  const fwPalette = ['#ffd98c', '#ff8fb0', '#f5a6c5', '#fff0df', '#ffb3c8', '#ff6b8a', '#ffe6b0', '#c79cff'].map(
+    (c) => new THREE.Color(c)
+  );
   let finalOn = false;
   let fwTimer = 0;
   let dimNow = 0;
+  let fwLightLevel = 0;
 
   function burst() {
     const cx = rand(-10, 10);
-    const cy = rand(7.5, 13.5);
-    const cz = rand(-15, -6);
+    let cy = rand(8.5, 15);
+    let cz = rand(-16, -7);
     const c1 = fwPalette[(Math.random() * fwPalette.length) | 0];
     const c2 = fwPalette[(Math.random() * fwPalette.length) | 0];
-    const n = LOW ? 46 : 72;
-    const speed = rand(3.4, 5.6);
+    const n = LOW ? 54 : 88;
+    const speed = rand(3.6, 6.2);
+    const shapeRoll = Math.random();
+    const shape = shapeRoll < 0.3 ? 'heart' : shapeRoll < 0.55 ? 'ring' : 'sphere';
+    if (shape === 'heart') {
+      cy += 1.2;
+      cz -= 1;
+    }
+    // Цэцэрлэгийг гэрэлтүүлэх flash
+    fwLight.color.copy(c1);
+    fwLight.position.set(cx, cy, cz);
+    fwLightLevel = Math.max(fwLightLevel, 1);
     for (let i = 0; i < n; i++) {
       const idx = fwCursor;
       fwCursor = (fwCursor + 1) % fwMax;
-      const u = Math.random() * 2 - 1;
-      const th = Math.random() * TAU;
-      const rr = Math.sqrt(1 - u * u);
-      const sp = speed * rand(0.3, 1);
+      let vx, vy, vz;
+      if (shape === 'heart') {
+        const a = Math.random() * TAU;
+        const hx = 16 * Math.pow(Math.sin(a), 3);
+        const hy = 13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a);
+        const sc = speed * 0.15 * rand(0.9, 1.04);
+        vx = hx * sc;
+        vy = hy * sc + 0.6;
+        vz = rand(-0.6, 0.6);
+      } else if (shape === 'ring') {
+        const a = Math.random() * TAU;
+        const sp = speed * rand(0.85, 1);
+        vx = Math.cos(a) * sp;
+        vy = Math.sin(a) * sp * 0.45 + rand(0.4, 1.4);
+        vz = rand(-0.6, 0.6);
+      } else {
+        const u = Math.random() * 2 - 1;
+        const th = Math.random() * TAU;
+        const rr = Math.sqrt(1 - u * u);
+        const sp = speed * rand(0.3, 1);
+        vx = Math.cos(th) * rr * sp;
+        vy = u * sp;
+        vz = Math.sin(th) * rr * sp;
+      }
       fwPos[idx * 3] = cx;
       fwPos[idx * 3 + 1] = cy;
       fwPos[idx * 3 + 2] = cz;
-      fwVel[idx * 3] = Math.cos(th) * rr * sp;
-      fwVel[idx * 3 + 1] = u * sp;
-      fwVel[idx * 3 + 2] = Math.sin(th) * rr * sp;
-      const c = Math.random() < 0.68 ? c1 : c2;
+      fwVel[idx * 3] = vx;
+      fwVel[idx * 3 + 1] = vy;
+      fwVel[idx * 3 + 2] = vz;
+      const c = Math.random() < 0.7 ? c1 : c2;
       fwCol[idx * 3] = c.r;
       fwCol[idx * 3 + 1] = c.g;
       fwCol[idx * 3 + 2] = c.b;
       fwLife[idx] = 0;
-      fwMaxLife[idx] = rand(1.3, 2.3);
+      fwMaxLife[idx] = rand(1.4, 2.6);
       fwAlpha[idx] = 1;
-      fwSize[idx] = rand(0.55, 0.95);
+      fwSize[idx] = rand(0.6, 1.15);
     }
     fwGeo.attributes.position.needsUpdate = true;
     fwGeo.attributes.aColor.needsUpdate = true;
@@ -1307,7 +1693,7 @@ export function createWorld(scene, T, photos, M = {}) {
       ? { hemi: 0.5, moon: 0.55, table: 3.6, tree: 3.4 }
       : { hemi: 1.1, moon: 1.35, table: 7, tree: 6 };
     tween({
-      duration: 1.8,
+      duration: 2.4,
       ease: easeInOutCubic,
       onUpdate: (k) => {
         hemi.intensity = from.hemi + (to.hemi - from.hemi) * k;
@@ -1345,13 +1731,17 @@ export function createWorld(scene, T, photos, M = {}) {
       fwPos[i * 3] += fwVel[i * 3] * dt;
       fwPos[i * 3 + 1] += fwVel[i * 3 + 1] * dt;
       fwPos[i * 3 + 2] += fwVel[i * 3 + 2] * dt;
-      fwAlpha[i] = k < 0.12 ? k / 0.12 : Math.pow(1 - k, 1.5);
+      // Гялбаа: эхэнд гэрэлтэж, дараа нь бөхөх
+      fwAlpha[i] = k < 0.08 ? k / 0.08 : Math.pow(1 - k, 1.5) * (0.75 + 0.25 * Math.sin(fwLife[i] * 26 + i));
     }
     if (any || finalOn) {
       fwGeo.attributes.position.needsUpdate = true;
       fwGeo.attributes.aAlpha.needsUpdate = true;
     }
     if (!any && !finalOn) fwPoints.visible = false;
+    // Галт уулын гэрлийн бөхөлт
+    fwLightLevel = Math.max(0, fwLightLevel - dt * 1.9);
+    fwLight.intensity = fwLightLevel * fwLightLevel * 60;
   }
 
   /* ================= UPDATE ================= */
@@ -1360,6 +1750,30 @@ export function createWorld(scene, T, photos, M = {}) {
     dimNow += ((finalOn ? 1 : 0) - dimNow) * Math.min(1, dt * 1.5);
     updateFireworks(dt);
 
+    // cassette ороомог: дуу тоглож байхад л эргэлдэнэ
+    cassetteSpinNow += ((cassetteSpin ? 1 : 0) - cassetteSpinNow) * Math.min(1, dt * 6);
+    if (cassetteSpinNow > 0.01) {
+      for (const r of reels) r.rotation.y += dt * 3.6 * cassetteSpinNow;
+    }
+
+    // хуанли дарахад ганхах хөдөлгөөн
+    if (calPulse > 0) {
+      calPulse = Math.max(0, calPulse - dt * 2.0);
+      const e = Math.sin((1 - calPulse) * Math.PI);
+      cal.rotation.x = calBaseRot.x - e * 0.18;
+      cal.rotation.y = calBaseRot.y + e * 0.14;
+      calPage.material.emissiveIntensity = 0.35 + e * 1.0;
+    }
+
+    // камерын flash
+    if (flashT > 0) {
+      flashT = Math.max(0, flashT - dt * 2.8);
+      const e = flashT * flashT;
+      camFlash.material.opacity = e;
+      camFlash.scale.setScalar(0.2 + e * 3.4);
+      flashLight.intensity = e * 16;
+    }
+
     // candle flicker
     if (!cakeBlown) {
       for (const f of flames) {
@@ -1367,6 +1781,62 @@ export function createWorld(scene, T, photos, M = {}) {
         f.glow.material.opacity = 0.85 * k;
         f.glow.scale.setScalar(0.34 + 0.05 * k);
         f.flame.scale.set(1, 0.9 + 0.15 * k, 1);
+        cakeLight.intensity = 1.8 + 0.5 * k;
+      }
+    }
+
+    // memory jar: таг онгойж, гэрлүүд дээш хөвнө
+    if (jarOpen) {
+      jarOpenT = Math.max(0, jarOpenT - dt * 0.3);
+      const k = 1 - jarOpenT;
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      jarLid.position.set(e * 0.24, 0.29 + e * 0.2, -e * 0.06);
+      jarLid.rotation.z = -e * 1.1;
+      jarLid.rotation.x = e * 0.6;
+    }
+    for (const g of jarGlows) {
+      const t2 = jarOpen ? 1 - jarOpenT : 0;
+      const rise = Math.max(0, (t2 - 0.15) / 0.85);
+      const e2 = rise * rise * (3 - 2 * rise);
+      g.sp.position.x = g.base.x + Math.sin(t * 1.3 + g.p) * 0.02 + Math.cos(g.p) * g.out * e2;
+      g.sp.position.y = g.base.y + Math.sin(t * 1.7 + g.p) * 0.012 + e2 * (0.5 + g.out);
+      g.sp.position.z = g.base.z + Math.cos(t * 1.1 + g.p) * 0.02 + Math.sin(g.p) * g.out * e2;
+      g.sp.material.opacity = Math.min(1, 0.55 + 0.35 * Math.sin(t * 2.4 + g.p * 2) + (jarOpen ? 0.1 : 0));
+      g.sp.scale.setScalar(0.13 + 0.05 * Math.abs(Math.sin(t * 2 + g.p)) + (jarOpen ? 0.06 : 0));
+    }
+
+    // crystal ball: гэрэл, pulse, sparkle
+    if (ballT > 0) ballT = Math.max(0, ballT - dt * 0.4);
+    {
+      const pulse = 0.5 + 0.5 * Math.sin(t * 2.4);
+      const live = Math.max(ballT, ballOn ? 0.6 : 0.18);
+      ballCoreMat.emissiveIntensity = 0.45 + 0.75 * live + pulse * 0.15 * (ballOn ? 1 : 0.3);
+      ballLight.intensity = (ballOn ? 2.2 + pulse * 1.2 : 0.5 + pulse * 0.2) * (0.35 + 0.65 * live);
+      ballGlow.material.opacity = 0.28 + 0.12 * pulse + 0.32 * live;
+      ballGlow.scale.setScalar(0.6 + 0.22 * pulse + 0.45 * ballT);
+      const show = ballOn ? Math.min(1, ballT * 2 + 0.2) : 0;
+      for (const s of ballSparkles) {
+        s.a += dt * 0.9 * s.s;
+        s.sp.material.opacity = show * (0.35 + 0.65 * Math.abs(Math.sin(t * 3 * s.s + s.a)));
+        s.sp.position.set(
+          Math.cos(s.a + t * 0.5 * s.s) * s.r,
+          0.19 + s.y * (0.35 + 0.65 * Math.abs(Math.sin(s.a * 0.7 + t * 0.6))),
+          Math.sin(s.a + t * 0.5 * s.s) * s.r
+        );
+      }
+    }
+
+    // Төгсгөлд нэрний эргэн тойронд зүрхэн хүрээ
+    ringOn += ((finalOn ? 1 : 0) - ringOn) * Math.min(1, dt * 1.1);
+    nameRing.visible = ringOn > 0.01;
+    if (nameRing.visible) {
+      for (const r of ringSprites) {
+        const a = r.a + t * 0.22;
+        const hx = (16 * Math.pow(Math.sin(a), 3) / 16) * 13.2;
+        const hy = ((13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 17) * 6.4;
+        r.s.position.set(hx, -5.6 + hy + 0.9, 0.3);
+        r.s.material.opacity = ringOn * (0.4 + 0.35 * Math.sin(t * 2.2 + r.a * 3));
+        r.s.scale.setScalar(1.15 + 0.5 * Math.abs(Math.sin(t * 1.8 + r.a)));
       }
     }
 
@@ -1382,5 +1852,19 @@ export function createWorld(scene, T, photos, M = {}) {
     }
   }
 
-  return { interactives, update, openGift, blowCandles, openBook, setFinal, resizeSky };
+  return {
+    interactives,
+    update,
+    openGift,
+    blowCandles,
+    openBook,
+    setFinal,
+    setCassetteSpin,
+    flashCamera,
+    pulseCalendar,
+    glowBall,
+    openJar,
+    cakeBlown: () => cakeBlown,
+    resizeSky,
+  };
 }
