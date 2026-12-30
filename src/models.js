@@ -10,11 +10,9 @@ const MODELS = {
   clouds: 'models/clouds.glb',
   moon: 'models/moon.glb',
   heart: 'models/heart.glb',
-  present: 'models/present.glb',
   camera: 'models/camera.glb',
   cassette: 'models/cassette.glb',
   jar: 'models/jar.glb',
-  frame: 'models/frame.glb',
 };
 
 export async function loadModels(onProgress) {

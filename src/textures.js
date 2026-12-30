@@ -26,23 +26,6 @@ function rr(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-// Зургийг хүрээнд дүүргэж (cover) тавина. zoom > 1 бол гол хэсгийг томруулна.
-function drawCover(ctx, img, x, y, w, h, zoom = 1) {
-  const ir = img.width / img.height;
-  const r = w / h;
-  let sw, sh;
-  if (ir > r) {
-    sh = img.height / zoom;
-    sw = sh * r;
-  } else {
-    sw = img.width / zoom;
-    sh = sw / r;
-  }
-  const sx = (img.width - sw) / 2;
-  const sy = (img.height - sh) / 2;
-  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
-}
-
 export function glowTexture() {
   const [c, ctx] = cvs(128, 128);
   const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -53,6 +36,19 @@ export function glowTexture() {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 128);
   return tex(c);
+}
+
+export function shadowTexture() {
+  const [c, ctx] = cvs(128, 128);
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(4, 5, 16, 0.62)');
+  g.addColorStop(0.45, 'rgba(4, 5, 16, 0.34)');
+  g.addColorStop(1, 'rgba(4, 5, 16, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c);
+  t.anisotropy = 4;
+  return t;
 }
 
 export function ginghamTextures() {
@@ -130,25 +126,50 @@ export function cloudTexture() {
   return tex(c);
 }
 
-export function polaroidTexture(img, label, zoom = 1.05) {
+// Polaroid хүрээ: зөвхөн зураг, бичиггүй. Зургийн харьцааг хадгалж бүтнээр нь багтаана.
+export function polaroidTexture(img, zoom = 1) {
   const W = 512;
   const H = 612;
   const [c, ctx] = cvs(W, H);
   ctx.fillStyle = '#fdf6e8';
   rr(ctx, 0, 0, W, H, 14);
   ctx.fill();
-  // маш хөнгөн сүүдэр
-  ctx.fillStyle = 'rgba(60, 30, 40, 0.10)';
-  ctx.fillRect(30, 28, W - 60, 452);
-  drawCover(ctx, img, 30, 28, W - 60, 452, zoom);
-  ctx.fillStyle = '#3b2433';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
-  ctx.font = '600 58px Caveat, cursive';
-  ctx.fillText(label, W / 2, H - 36);
+
+  const ix = 26;
+  const iy = 24;
+  const iw = W - 52;
+  const ih = W - 52;
+  ctx.save();
+  rr(ctx, ix, iy, iw, ih, 6);
+  ctx.clip();
+  ctx.fillStyle = '#e8dcc9';
+  ctx.fillRect(ix, iy, iw, ih);
+  const ir = img.width / img.height;
+  const r = iw / ih;
+  let dw, dh;
+  if (ir > r) {
+    dw = iw;
+    dh = iw / ir;
+  } else {
+    dh = ih;
+    dw = ih * ir;
+  }
+  const z = Math.min(1.25, Math.max(1, zoom || 1));
+  const sw = dw * z;
+  const sh = dh * z;
+  ctx.shadowColor = 'rgba(50, 26, 34, 0.35)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 4;
+  ctx.drawImage(img, ix + (iw - sw) / 2, iy + (ih - sh) / 2, sw, sh);
+  ctx.restore();
+
+  // доод цагаан хэсэгт маш бага сүүдэр
+  ctx.fillStyle = 'rgba(120, 90, 60, 0.06)';
+  ctx.fillRect(ix, iy + ih + 8, iw, 4);
   return tex(c);
 }
 
+// Хуанли: 12 сарын 31 (DECEMBER 2026)
 export function calendarTexture() {
   const W = 512;
   const H = 690;
@@ -169,60 +190,154 @@ export function calendarTexture() {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#fff1e2';
-  ctx.font = '800 38px Nunito, sans-serif';
-  ctx.fillText('NOVEMBER 2026', W / 2, 64);
+  ctx.font = '800 36px Nunito, sans-serif';
+  ctx.fillText('DECEMBER 2026', W / 2, 64);
 
-  ctx.fillStyle = '#d8345a';
-  ctx.font = '800 330px Nunito, sans-serif';
-  ctx.fillText('20', W / 2, 352);
+  // 2026 оны 12 сар: 1-ний өдөр мягмар гараг
+  const cols = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+  const gx = 42;
+  const gy = 128;
+  const cw = (W - gx * 2) / 7;
+  const ch = 84;
+  ctx.font = '800 18px Nunito, sans-serif';
+  ctx.fillStyle = '#c85574';
+  cols.forEach((d, i) => ctx.fillText(d, gx + cw * i + cw / 2, gy));
 
-  ctx.fillStyle = 'rgba(216,52,90,0.25)';
-  ctx.fillRect(70, 512, W - 140, 2);
+  ctx.font = '700 32px Nunito, sans-serif';
+  ctx.fillStyle = '#6b4455';
+  let day = 1;
+  for (let row = 0; row < 5; row++) {
+    for (let col = 0; col < 7; col++) {
+      const slot = row * 7 + col;
+      if (slot < 1) continue; // 1-нийг мягмарт эхлүүлнэ
+      if (day > 31) break;
+      const x = gx + col * cw + cw / 2;
+      const y = gy + 34 + row * ch + (ch - 34) / 2;
+      const isSun = col === 6 ? '#d8345a' : '#6b4455';
+      ctx.fillStyle = day === 31 ? '#d8345a' : isSun;
+      if (day === 31) {
+        ctx.font = '800 34px Nunito, sans-serif';
+        ctx.fillText(String(day), x, y);
+        ctx.font = '700 32px Nunito, sans-serif';
+      } else {
+        ctx.fillText(String(day), x, y);
+      }
+      day++;
+    }
+  }
 
+  ctx.fillStyle = 'rgba(216,52,90,0.22)';
+  ctx.fillRect(70, 608, W - 140, 2);
   ctx.fillStyle = '#b03055';
-  ctx.font = '600 64px Caveat, cursive';
-  ctx.fillText('11-р сарын 20', W / 2, 566);
-
-  ctx.fillStyle = '#9a7785';
-  ctx.font = '700 21px Nunito, sans-serif';
-  ctx.fillText('ХАЛУУНЫ ӨДӨР', W / 2, 624);
+  ctx.font = '600 46px Caveat, cursive';
+  ctx.fillText('12 сарын 31', W / 2, 646);
   return tex(c);
 }
 
-export function letterTexture() {
+// Хуудас эргэсний дараах илчлэгдэх хуудас: том 31
+export function calendarRevealTexture() {
+  const W = 512;
+  const H = 690;
+  const [c, ctx] = cvs(W, H);
+  ctx.fillStyle = '#fff8ec';
+  rr(ctx, 0, 0, W, H, 22);
+  ctx.fill();
+
+  ctx.save();
+  rr(ctx, 0, 0, W, H, 22);
+  ctx.clip();
+  ctx.fillStyle = '#d8345a';
+  ctx.fillRect(0, 0, W, 104);
+  ctx.fillStyle = '#f6c9a8';
+  for (const x of [150, 362]) ctx.fillRect(x - 9, -4, 18, 30);
+  ctx.restore();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff1e2';
+  ctx.font = '800 36px Nunito, sans-serif';
+  ctx.fillText('DECEMBER 2026', W / 2, 64);
+
+  ctx.fillStyle = '#d8345a';
+  ctx.font = '800 330px Nunito, sans-serif';
+  ctx.fillText('31', W / 2, 360);
+
+  ctx.fillStyle = 'rgba(216,52,90,0.25)';
+  ctx.fillRect(70, 566, W - 140, 2);
+
+  ctx.fillStyle = '#b03055';
+  ctx.font = '600 62px Caveat, cursive';
+  ctx.fillText('12 сарын 31', W / 2, 618);
+  return tex(c);
+}
+
+// Захидлын цаас: ягаан-цагаан, нугалаастай
+export function paperTexture() {
   const W = 512;
   const H = 640;
   const [c, ctx] = cvs(W, H);
   const g = ctx.createLinearGradient(0, 0, W, H);
-  g.addColorStop(0, '#fff8ea');
-  g.addColorStop(1, '#f3dfc6');
+  g.addColorStop(0, '#fff7ee');
+  g.addColorStop(0.5, '#ffeceb');
+  g.addColorStop(1, '#ffdfe6');
   ctx.fillStyle = g;
-  rr(ctx, 0, 0, W, H, 10);
-  ctx.fill();
-  // нугалах шугам
-  ctx.fillStyle = 'rgba(120, 80, 60, 0.10)';
-  ctx.fillRect(0, H / 2 - 1, W, 2);
-  ctx.fillStyle = '#3b2433';
-  ctx.textAlign = 'left';
-  ctx.font = '600 50px Caveat, cursive';
-  const lines = [
-    'Халуун,',
-    '',
-    'Энэ ертөнцийг чамд',
-    'зориулж бүтээв.',
-    '',
-    '11-р сарын 20 —',
-    'хамгийн сайхан өдөр.',
-  ];
-  lines.forEach((l, i) => ctx.fillText(l, 44, 96 + i * 62));
-  ctx.fillStyle = '#e2497a';
-  ctx.font = '600 64px Caveat, cursive';
-  ctx.fillText('♥', 44, 560);
-  ctx.strokeStyle = 'rgba(226,73,122,0.6)';
+  ctx.fillRect(0, 0, W, H);
+  // цаасны ширхэг
+  for (let i = 0; i < 240; i++) {
+    ctx.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.16)' : 'rgba(150,90,110,0.05)';
+    const x = rand(0, W);
+    const y = rand(0, H);
+    ctx.fillRect(x, y, rand(8, 40), 1);
+  }
+  // нугалаасын шугам (гурав хуваасан)
+  for (const y of [H / 3, (H * 2) / 3]) {
+    ctx.fillStyle = 'rgba(120, 70, 90, 0.14)';
+    ctx.fillRect(0, y - 1, W, 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+    ctx.fillRect(0, y + 1, W, 2);
+  }
+  // ирмэгийн сүүдэр
+  const eg = ctx.createLinearGradient(0, 0, W, 0);
+  eg.addColorStop(0, 'rgba(120,60,90,0.12)');
+  eg.addColorStop(0.08, 'rgba(120,60,90,0)');
+  eg.addColorStop(0.92, 'rgba(120,60,90,0)');
+  eg.addColorStop(1, 'rgba(120,60,90,0.12)');
+  ctx.fillStyle = eg;
+  ctx.fillRect(0, 0, W, H);
+  return tex(c);
+}
+
+// Ягаан дугтуй (урд талын нугалаас)
+export function envelopeTexture() {
+  const W = 512;
+  const H = 352;
+  const [c, ctx] = cvs(W, H);
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#ffd3de');
+  g.addColorStop(0.55, '#f7b6c9');
+  g.addColorStop(1, '#ee9fb7');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  // цаасны ширхэг
+  for (let i = 0; i < 160; i++) {
+    ctx.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(150,60,90,0.05)';
+    ctx.fillRect(rand(0, W), rand(0, H), rand(8, 34), 1);
+  }
+  // доод болон хажуугийн нугалаас
+  ctx.strokeStyle = 'rgba(170, 70, 100, 0.35)';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(44, 590);
-  ctx.quadraticCurveTo(160, 578, 290, 594);
+  ctx.moveTo(0, H);
+  ctx.lineTo(W * 0.5, H * 0.42);
+  ctx.lineTo(W, H);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(W * 0.3, H * 0.46);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(W, 0);
+  ctx.lineTo(W * 0.7, H * 0.46);
   ctx.stroke();
   return tex(c);
 }
@@ -290,45 +405,18 @@ export function skyNameTexture(name, sub) {
   return tex(c);
 }
 
-export function bookCoverTexture() {
-  const W = 512;
-  const H = 360;
-  const [c, ctx] = cvs(W, H);
-  const g = ctx.createLinearGradient(0, 0, W, H);
-  g.addColorStop(0, '#ee6c90');
-  g.addColorStop(1, '#c93f6c');
-  ctx.fillStyle = g;
-  rr(ctx, 0, 0, W, H, 18);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255,236,210,0.55)';
-  ctx.lineWidth = 5;
-  rr(ctx, 18, 18, W - 36, H - 36, 12);
-  ctx.stroke();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#fff3df';
-  ctx.shadowColor = 'rgba(80,10,30,0.5)';
-  ctx.shadowBlur = 10;
-  ctx.font = '700 104px Caveat, cursive';
-  ctx.fillText('Бидний', W / 2, 132);
-  ctx.fillText('дурсамж', W / 2, 232);
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = '#ffe1ec';
-  ctx.font = '600 36px Caveat, cursive';
-  ctx.fillText('♥ 20 · 11 ♥', W / 2, 306);
-  return tex(c);
-}
-
 export function createTextures() {
   return {
     glow: glowTexture(),
+    shadow: shadowTexture(),
     heart: heartTexture(),
     skyName: skyNameTexture('Халуун', '20 · 11'),
     cloud: cloudTexture(),
     gingham: ginghamTextures(),
     calendar: calendarTexture(),
-    letter: letterTexture(),
-    bookCover: bookCoverTexture(),
-    polaroid: (img, label, zoom) => polaroidTexture(img, label, zoom),
+    calendarReveal: calendarRevealTexture(),
+    paper: paperTexture(),
+    envelope: envelopeTexture(),
+    polaroid: (img, zoom) => polaroidTexture(img, zoom),
   };
 }

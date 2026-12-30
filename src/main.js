@@ -5,32 +5,31 @@ import { createTextures } from './textures.js';
 import { createWorld } from './world.js';
 import { createMusic } from './music.js';
 import { loadModels } from './models.js';
-import { tween, updateTweens } from './tween.js';
-import { SETTINGS, PHOTOS, DATES, BOOK_PAGES, LETTER, SONG, FINAL, BALL, JAR, CAKE, CAMERA } from './data.js';
+import { tween, updateTweens, easeInOutCubic } from './tween.js';
+import { SETTINGS, PHOTOS, LETTER, CALENDAR, SONG, FINAL, BALL, JAR, CAMERA } from './data.js';
 import { adminHTML, collectAdmin, saveAdmin, resetAdmin } from './admin.js';
 
 /* ================= CAMERA ================= */
 const STATIONS = [
   { label: 'Ертөнц', pos: [0.8, 3.2, 10.5], target: [0, 2.8, -1.5] },
-  { label: 'Бэлэг', pos: [-0.15, 2.1, 2.15], target: [-0.9, 1.3, 0.25] },
   { label: 'Дурсамжууд', pos: [-3.9, 2.5, 1.8], target: [-4.55, 2.8, -2.85] },
   { label: 'Ширээ', pos: [2.3, 2.7, 4.0], target: [-0.1, 1.25, -0.1] },
   { label: 'Тэнгэр', pos: [0, 2.0, 11.0], target: [0, 4.6, -2.5] },
   { label: 'Төгсгөл', pos: [0, 4.4, 17.5], target: [0, 4.4, -3.0], final: true },
 ];
+const FINAL_STATION = STATIONS.length - 1;
 
 const INTRO = { pos: [-0.1, 2.35, 3.35], target: [-0.9, 1.25, 0.25] };
 
-// Объект дээр дархад камер очих байрлал
+// Объект бүрийн camera position / target
 const FOCUS = {
-  gift: { pos: [-0.35, 1.95, 1.85], target: [-0.9, 1.25, 0.25] },
+  letter: { pos: [-0.45, 1.55, 1.5], target: [-0.92, 1.3, 0.16] },
+  letterClose: { pos: [-0.35, 1.85, 2.2], target: [-0.92, 1.5, 0.16] },
   camera: { pos: [1.55, 1.75, 2.25], target: [0.62, 1.16, 0.5] },
   cassette: { pos: [0.3, 2.3, 1.5], target: [0.38, 1.16, -0.5] },
-  calendar: { pos: [1.65, 1.85, 2.05], target: [0.95, 1.36, 0.16] },
-  book: { pos: [0.05, 2.0, 2.2], target: [-0.42, 1.14, 0.55] },
+  calendar: { pos: [1.64, 1.56, 1.52], target: [0.96, 1.36, 0.15] },
   ball: { pos: [1.9, 1.9, 2.15], target: [1.36, 1.2, 0.42] },
   jar: { pos: [-1.0, 2.05, 2.05], target: [-1.38, 1.2, 0.44] },
-  cake: { pos: [0.2, 2.3, 2.2], target: [0.1, 1.22, 0.03] },
 };
 
 /* ================= DOM ================= */
@@ -41,10 +40,16 @@ const loader = $('loader');
 const modal = $('modal');
 const modalBody = $('modal-body');
 const dotsEl = $('dots');
-const hintEl = $('hint');
 const toastEl = $('toast');
 const musicBtn = $('music-btn');
 const finale = $('finale');
+const viewerUI = $('viewer-ui');
+const letterLayer = $('letter-layer');
+const letterBody = $('letter-body');
+const letterSheet = $('letter-sheet');
+const calLayer = $('cal-layer');
+const calCaption = $('cal-caption');
+const uiBack = $('ui-back');
 
 /* ================= STATE ================= */
 let entered = false;
@@ -52,10 +57,15 @@ let current = 0;
 let aspect = window.innerWidth / window.innerHeight;
 let camTween = null;
 let hovered = null;
-let state = 'welcome'; // welcome | exploring | gift | memories | camera | calendar | book | cassette | ball | jar | cake | admin | final
+let state = 'welcome'; // welcome | exploring | photo | letter | calendar | camera | cassette | ball | jar | admin | final
+let busy = false;
 let finaleTimer = 0;
-let goStationRef = null; // boot дотор үүснэ; closeModal үүгээр камерыг буцаана
+let goStationRef = null;
 const music = createMusic(SONG.tracks);
+
+const photoView = { index: 0, entry: null, phase: 'idle', hidden: [] };
+let blurTarget = 0;
+let blurNow = 0;
 
 /* ================= HELPERS ================= */
 function loadImage(src) {
@@ -75,18 +85,9 @@ function toast(msg) {
   toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2800);
 }
 
-let hintTimer = 0;
-function showHint() {
-  hintEl.classList.remove('hide');
-  clearTimeout(hintTimer);
-  hintTimer = setTimeout(hideHint, 9000);
-}
-function hideHint() {
-  hintEl.classList.add('hide');
-  clearTimeout(hintTimer);
-}
-
 const aspectK = () => THREE.MathUtils.clamp(0.95 / aspect, 1, 1.9);
+const esc = (s) =>
+  String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 function setMusic(on) {
   if (on) music.play();
@@ -99,52 +100,34 @@ function syncMusicBtn() {
   musicBtn.setAttribute('aria-pressed', String(playing));
 }
 
-/* ================= MODAL CONTENT ================= */
-function openModal(html) {
-  stopFx();
-  modalBody.innerHTML = html;
-  modal.hidden = false;
-}
-function closeModal() {
-  stopFx();
-  modal.hidden = true;
-  modalBody.innerHTML = '';
-  // Объектын цонхыг хаасны дараа камерыг үндсэн байрлал руу буцаана
-  if (!goStationRef) return;
-  if (state === 'gift') {
-    state = 'exploring';
-    goStationRef(0, 1.8);
-  } else if (['memories', 'camera', 'calendar', 'book', 'cassette', 'ball', 'jar', 'cake', 'admin'].includes(state)) {
-    const wasAdmin = state === 'admin';
-    state = 'exploring';
-    if (!wasAdmin) goStationRef(current, 1.4);
-    else if (finale.classList.contains('show')) state = 'final';
-  }
-}
-
-/* ---------- letter typewriter + heeding hearts ---------- */
+/* ---------- typewriter + hearts (letter / calendar) ---------- */
 let typeTimer = null;
 let heartTimer = null;
-let typeState = null;
-function stopFx() {
+let typing = null;
+function stopTyping() {
   clearTimeout(typeTimer);
-  clearInterval(heartTimer);
   typeTimer = null;
-  heartTimer = null;
-  typeState = null;
+  typing = null;
 }
-function startTypewriter() {
-  const nodes = [...modalBody.querySelectorAll('[data-type]')];
-  if (!nodes.length) return;
+function startTyping(nodes, onDone, speed = 15) {
+  if (!nodes.length) {
+    if (onDone) onDone();
+    return;
+  }
   const texts = nodes.map((n) => n.textContent);
   nodes.forEach((n) => (n.textContent = ''));
-  typeState = { done: false, texts };
+  typing = { nodes, texts, done: false, onDone };
   let ni = 0;
   let ci = 0;
   const step = () => {
-    if (!typeState || ni >= nodes.length) {
-      if (typeState) typeState.done = true;
-      nodes.forEach((n) => n.classList.remove('typing'));
+    if (!typing || ni >= nodes.length) {
+      if (typing) {
+        typing.done = true;
+        typing.nodes.forEach((n) => n.classList.remove('typing'));
+        const cb = typing.onDone;
+        typing.onDone = null;
+        if (cb) cb();
+      }
       return;
     }
     const node = nodes[ni];
@@ -155,42 +138,47 @@ function startTypewriter() {
       node.classList.remove('typing');
       ni++;
       ci = 0;
-      typeTimer = setTimeout(step, 200);
+      typeTimer = setTimeout(step, 190);
     } else {
-      typeTimer = setTimeout(step, 17);
+      typeTimer = setTimeout(step, speed);
     }
   };
-  typeTimer = setTimeout(step, 320);
+  typeTimer = setTimeout(step, 280);
 }
-function finishTypewriter() {
-  if (!typeState || typeState.done) return;
+function finishTyping() {
+  if (!typing || typing.done) return;
   clearTimeout(typeTimer);
-  const { texts } = typeState;
-  typeState.done = true;
-  [...modalBody.querySelectorAll('[data-type]')].forEach((n, i) => {
+  typing.nodes.forEach((n, i) => {
     n.classList.remove('typing');
-    n.textContent = texts[i] || '';
+    n.textContent = typing.texts[i] || '';
   });
+  typing.done = true;
+  const cb = typing.onDone;
+  typing.onDone = null;
+  if (cb) cb();
 }
-function startHearts() {
-  const box = modalBody.querySelector('.letter-hearts');
+function startHearts(box) {
   if (!box) return;
   const spawn = () => {
-    if (modal.hidden || !box.isConnected) return;
+    if (letterLayer.hidden || !box.isConnected) return;
     const s = document.createElement('span');
     s.className = 'fheart';
     s.textContent = Math.random() < 0.5 ? '♥' : '♡';
     s.style.left = 6 + Math.random() * 88 + '%';
     s.style.fontSize = 13 + Math.random() * 19 + 'px';
-    s.style.animationDuration = 3 + Math.random() * 2 + 's';
+    s.style.animationDuration = 3.4 + Math.random() * 2.2 + 's';
     box.appendChild(s);
-    setTimeout(() => s.remove(), 5400);
+    setTimeout(() => s.remove(), 6000);
   };
   spawn();
-  heartTimer = setInterval(spawn, 460);
+  heartTimer = setInterval(spawn, 620);
+}
+function stopHearts() {
+  clearInterval(heartTimer);
+  heartTimer = null;
 }
 
-/* ---------- camera flash + confetti (DOM) ---------- */
+/* ---------- camera flash (DOM) ---------- */
 function domFlash() {
   let el = document.getElementById('dom-flash');
   if (!el) {
@@ -202,148 +190,67 @@ function domFlash() {
   void el.offsetWidth;
   el.classList.add('go');
 }
-function burstConfetti(n = 90) {
-  let box = document.getElementById('confetti');
-  if (!box) {
-    box = document.createElement('div');
-    box.id = 'confetti';
-    box.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(box);
+
+/* ================= MODAL CONTENT ================= */
+function openModal(html) {
+  modalBody.innerHTML = html;
+  modal.hidden = false;
+}
+function closeModal() {
+  modal.hidden = true;
+  modalBody.innerHTML = '';
+  if (state === 'admin') {
+    state = finale.classList.contains('show') ? 'final' : 'exploring';
+    return;
   }
-  const colors = ['#ff8fb0', '#ffd98c', '#c79cff', '#fff0df', '#ff6b8a', '#9ed8ff', '#ffb3c8'];
-  for (let i = 0; i < n; i++) {
-    const p = document.createElement('i');
-    p.style.left = Math.random() * 100 + '%';
-    p.style.background = colors[(Math.random() * colors.length) | 0];
-    p.style.animationDelay = Math.random() * 0.45 + 's';
-    p.style.animationDuration = 2.3 + Math.random() * 1.8 + 's';
-    p.style.setProperty('--dx', (Math.random() * 2 - 1) * 170 + 'px');
-    p.style.setProperty('--rot', Math.random() * 720 - 360 + 'deg');
-    p.style.width = 6 + Math.random() * 6 + 'px';
-    p.style.height = 10 + Math.random() * 10 + 'px';
-    p.style.borderRadius = Math.random() < 0.4 ? '50%' : '2px';
-    p.style.opacity = 0.7 + Math.random() * 0.3;
-    box.appendChild(p);
-    setTimeout(() => p.remove(), 4800);
+  if (['camera', 'cassette', 'ball', 'jar'].includes(state)) {
+    const back = current;
+    state = 'exploring';
+    if (goStationRef) goStationRef(back, 1.4);
   }
-}
-
-function photoHTML(i) {
-  const p = PHOTOS[i];
-  const n = PHOTOS.length;
-  return `<div class="photo-view">
-    <div class="photo-frame${p.zoom ? ' zoom' : ''}"><img src="${p.img}" alt="${p.title}" /></div>
-    <div class="photo-info">
-      <p class="photo-count">Дурсамж · ${String(i + 1).padStart(2, '0')} / ${String(n).padStart(2, '0')}</p>
-      <h2>${p.title}</h2>
-      <p class="photo-desc">${p.text}</p>
-      <div class="photo-actions">
-        <button class="pill" data-photo="${(i - 1 + n) % n}">‹ Өмнөх</button>
-        <button class="pill" data-photo="all">Бүх зураг</button>
-        <button class="pill" data-photo="${(i + 1) % n}">Дараах ›</button>
-      </div>
-    </div>
-  </div>`;
-}
-
-function galleryHTML() {
-  const thumbs = PHOTOS.map(
-    (p, i) =>
-      `<button class="thumb" data-photo="${i}" style="--r:${i % 2 ? 1.6 : -1.8}deg"><img src="${p.img}" alt="${p.title}" /><span>${p.label}</span></button>`
-  ).join('');
-  return `<div class="gallery">
-    <p class="photo-count">Камер · Зургийн сан</p>
-    <h2>Бидний дурсамжууд</h2>
-    <p class="gallery-sub">Зураг дээр дарж томоор хар.</p>
-    ${thumbs}
-  </div>`;
-}
-
-function letterHTML() {
-  return `<div class="letter">
-    <div class="letter-hearts" aria-hidden="true"></div>
-    <div class="letter-head">
-      <span class="wax" aria-hidden="true">♥</span>
-      <p class="letter-eyebrow">${LETTER.eyebrow}</p>
-      <h2>${LETTER.title}</h2>
-    </div>
-    <div class="letter-paper">
-      <p class="letter-hello" data-type>${LETTER.hello}</p>
-      ${LETTER.paragraphs.map((p) => `<p data-type>${p}</p>`).join('')}
-      <p class="letter-sign" data-type>${LETTER.sign}</p>
-    </div>
-    <div class="photo-actions">
-      <button class="pill" data-letter="skip">Бүтнээр харуулах</button>
-    </div>
-  </div>`;
 }
 
 function ballHTML() {
   return `<div class="magic">
     <div class="magic-orb" aria-hidden="true"><i></i><b>♥</b></div>
-    <p class="photo-count">Crystal ball · Шидэт бөмбөлөг</p>
     <h2>${BALL.title}</h2>
     <p class="photo-desc">${BALL.text}</p>
   </div>`;
 }
-
 function jarHTML() {
   return `<div class="magic jar-magic">
     <div class="magic-orb" aria-hidden="true"><i></i><b>✦</b></div>
-    <p class="photo-count">Memory jar · Дурсамжийн сав</p>
     <h2>${JAR.title}</h2>
     <p class="photo-desc">${JAR.text}</p>
-  </div>`;
-}
-
-function cakeHTML(blown) {
-  if (blown) {
-    return `<div class="cake-modal">
-      <p class="photo-count">${CAKE.title}</p>
-      <h2>${CAKE.blown}</h2>
-      <p class="photo-desc">${SETTINGS.name}-ын төрсөн өдрийн мэнд! Одоо тэнгэрийг харъя.</p>
-      <div class="photo-actions"><button class="pill on" data-cake="fireworks">${CAKE.fireworks}</button></div>
-    </div>`;
-  }
-  return `<div class="cake-modal">
-    <p class="photo-count">${CAKE.title}</p>
-    <h2>Хүслээ шивнэ</h2>
-    <p class="photo-desc">${CAKE.wish}</p>
-    <div class="candle-row" aria-hidden="true">${'<i class="cflame"></i>'.repeat(5)}</div>
-    <div class="photo-actions"><button class="pill on" data-cake="blow">${CAKE.blow}</button></div>
-    <p class="song-state" id="cake-state">Лаанууд асаалттай байна</p>
   </div>`;
 }
 
 function polaroidHTML(i) {
   const p = PHOTOS[i];
   return `<div class="snap">
-    <p class="photo-count">Polaroid · Зураг бэлэн</p>
-    <div class="polaroid"><img src="${p.img}" alt="${p.title}" /><p>${CAMERA.caption}</p><p class="polaroid-date">${SETTINGS.dateShort}</p></div>
+    <div class="polaroid"><img src="${p.img}" alt="" /><p>${CAMERA.caption}</p><p class="polaroid-date">${SETTINGS.dateShort}</p></div>
     <div class="photo-actions">
       <button class="pill on" data-snap="save">${CAMERA.save}</button>
       <button class="pill" data-snap="again">${CAMERA.again}</button>
-      <button class="pill" data-photo="all">Зургийн сан</button>
-    </div>
-  </div>`;
-}
-
-function cameraHTML(mode = 'view') {
-  if (mode === 'result') return polaroidHTML(camIdx);
-  return `<div class="snap">
-    <p class="photo-count">${CAMERA.title}</p>
-    <h2>Бэлэн үү?</h2>
-    <p class="photo-desc">${CAMERA.hint}</p>
-    <div class="viewfinder"><img src="${PHOTOS[camIdx].img}" alt="" /><i class="vf-corner tl"></i><i class="vf-corner tr"></i><i class="vf-corner bl"></i><i class="vf-corner br"></i><span class="vf-rec">● REC</span></div>
-    <div class="photo-actions">
-      <button class="pill on" data-snap="shoot">${CAMERA.shoot}</button>
-      <button class="pill" data-photo="all">Зургийн сан</button>
     </div>
   </div>`;
 }
 
 let camIdx = 0;
 let camShots = 0;
+function cameraHTML(mode = 'view') {
+  if (mode === 'result') return polaroidHTML(camIdx);
+  const p = PHOTOS[camIdx % PHOTOS.length];
+  return `<div class="snap">
+    <h2>${CAMERA.title}</h2>
+    <p class="photo-desc">${CAMERA.hint}</p>
+    <div class="viewfinder"><img src="${p.img}" alt="" /><i class="vf-corner tl"></i><i class="vf-corner tr"></i><i class="vf-corner bl"></i><i class="vf-corner br"></i><span class="vf-rec">● REC</span></div>
+    <div class="photo-actions">
+      <button class="pill on" data-snap="shoot">${CAMERA.shoot}</button>
+    </div>
+  </div>`;
+}
+
 function savePolaroid() {
   const p = PHOTOS[camIdx];
   const img = p.image || p.img;
@@ -357,7 +264,7 @@ function savePolaroid() {
   g.fillRect(48, 48, 624, 624);
   const iw = img.naturalWidth || img.width || 624;
   const ih = img.naturalHeight || img.height || 624;
-  const sc = Math.max(624 / iw, 624 / ih);
+  const sc = Math.min(624 / iw, 624 / ih);
   const dw = iw * sc;
   const dh = ih * sc;
   try {
@@ -386,39 +293,6 @@ function savePolaroid() {
   if (cv.toBlob) cv.toBlob(done, 'image/jpeg', 0.92);
 }
 
-function calendarHTML() {
-  const rows = DATES.map(
-    (d) => `<div class="date-row${d.highlight ? ' hi' : ''}">
-      <div class="date-mark"><b>${d.mark}</b><span>${d.month}</span></div>
-      <div class="date-body"><h3>${d.title}</h3><p>${d.text}</p></div>
-    </div>`
-  ).join('');
-  return `<div class="dates">
-    <p class="photo-count">Хуанли · Онцгой өдрүүд</p>
-    <h2>${SETTINGS.dateShort}</h2>
-    <div class="date-list">${rows}</div>
-  </div>`;
-}
-
-function bookHTML() {
-  const pages = BOOK_PAGES.map(
-    (pg, i) => `<div class="book-page">
-      <span class="page-num">${String(i + 1).padStart(2, '0')}</span>
-      <h3>${pg.title}</h3>
-      <p>${pg.text}</p>
-    </div>`
-  ).join('');
-  return `<div class="book-modal">
-    <p class="photo-count">Дурсамжийн ном</p>
-    <h2>Бидний дурсамж</h2>
-    ${pages}
-    <div class="photo-actions">
-      <button class="pill" data-photo="all">Зургийн сан</button>
-      <button class="pill" data-photo="0">Эхний зураг</button>
-    </div>
-  </div>`;
-}
-
 function fmtTime(s) {
   s = Math.max(0, Math.floor(s || 0));
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
@@ -444,7 +318,6 @@ function songHTML() {
     </div>
     <p class="song-state" id="song-state">${p ? 'Тоглож байна…' : paused ? 'Түр зогссон' : 'Зогссон'}</p>
     <p class="photo-desc">${SONG.text}</p>
-    <div class="photo-actions"><button class="pill" data-photo="all">Зургийн сан</button></div>
   </div>`;
 }
 
@@ -478,18 +351,15 @@ function updateSongModal() {
 
 /* ================= BOOT ================= */
 async function boot() {
-  // Зураг + фонт + 3D модель зэрэг ачаална
   const fontsPromise = Promise.all([
     document.fonts.load('600 58px Caveat'),
     document.fonts.load('700 205px Caveat'),
     document.fonts.load('800 38px Nunito'),
   ]).catch(() => {});
-  // Нүүр + төгсгөлийн overlay-ийн текст (admin өөрчлөлтийг хүндэтгэнэ)
   document.title = `Our Little World — ${SETTINGS.name}`;
   document.querySelector('.cover-title').textContent = SETTINGS.name;
   document.querySelector('.cover-eyebrow').textContent = SETTINGS.eyebrow;
   document.querySelector('.cover-sub').textContent = SETTINGS.coverSub;
-  document.querySelector('.brand-sub').textContent = SETTINGS.name;
   $('enter').textContent = SETTINGS.enterLabel;
   $('enter-silent').textContent = SETTINGS.silentLabel;
   $('finale-eyebrow').textContent = FINAL.eyebrow;
@@ -541,9 +411,91 @@ async function boot() {
   controls.enabled = false;
   controls.update();
 
+  /* ---------- blur pipeline (зураг үзэх үед орчныг зөөлөн blur болгоно) ---------- */
+  const rtA = new THREE.WebGLRenderTarget(2, 2);
+  const rtB = new THREE.WebGLRenderTarget(2, 2);
+  rtA.texture.colorSpace = THREE.SRGBColorSpace;
+  rtB.texture.colorSpace = THREE.SRGBColorSpace;
+  rtA.texture.minFilter = THREE.LinearFilter;
+  rtB.texture.minFilter = THREE.LinearFilter;
+  const blurScene = new THREE.Scene();
+  const blurCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const blurMat = new THREE.ShaderMaterial({
+    transparent: false,
+    depthTest: false,
+    depthWrite: false,
+    uniforms: {
+      tDiffuse: { value: null },
+      uTexel: { value: new THREE.Vector2(1 / 512, 1 / 512) },
+      uDir: { value: new THREE.Vector2(1, 0) },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = vec4(position.xy, 0.0, 1.0);
+      }`,
+    fragmentShader: `
+      uniform sampler2D tDiffuse;
+      uniform vec2 uTexel;
+      uniform vec2 uDir;
+      varying vec2 vUv;
+      void main() {
+        vec2 o = uTexel * uDir;
+        vec4 c = texture2D(tDiffuse, vUv) * 0.206;
+        c += (texture2D(tDiffuse, vUv + o) + texture2D(tDiffuse, vUv - o)) * 0.174;
+        c += (texture2D(tDiffuse, vUv + o * 2.0) + texture2D(tDiffuse, vUv - o * 2.0)) * 0.121;
+        c += (texture2D(tDiffuse, vUv + o * 3.0) + texture2D(tDiffuse, vUv - o * 3.0)) * 0.065;
+        c += (texture2D(tDiffuse, vUv + o * 4.0) + texture2D(tDiffuse, vUv - o * 4.0)) * 0.027;
+        gl_FragColor = c / 0.97;
+      }`,
+  });
+  const blurQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blurMat);
+  blurQuad.frustumCulled = false;
+  blurScene.add(blurQuad);
+
+  function resizeBlur() {
+    const w = Math.max(2, Math.floor(window.innerWidth * 0.5));
+    const h = Math.max(2, Math.floor(window.innerHeight * 0.5));
+    rtA.setSize(w, h);
+    rtB.setSize(w, h);
+  }
+  resizeBlur();
+
   /* ---------- world ---------- */
   const textures = createTextures();
   const world = createWorld(scene, textures, PHOTOS, models);
+
+  function renderToScreen() {
+    if (photoView.phase !== 'idle' && blurNow > 0.01) {
+      renderer.setRenderTarget(rtA);
+      renderer.clear();
+      renderer.render(scene, camera);
+      // хэвтээ blur
+      blurMat.uniforms.tDiffuse.value = rtA.texture;
+      blurMat.uniforms.uTexel.value.set(1 / rtA.width, 1 / rtA.height);
+      blurMat.uniforms.uDir.value.set(blurNow * 1.6, 0);
+      renderer.setRenderTarget(rtB);
+      renderer.clear();
+      renderer.render(blurScene, blurCam);
+      // босоо blur → дэлгэц
+      blurMat.uniforms.tDiffuse.value = rtB.texture;
+      blurMat.uniforms.uDir.value.set(0, blurNow * 1.6);
+      renderer.setRenderTarget(null);
+      renderer.clear();
+      renderer.render(blurScene, blurCam);
+      // polaroid зургийг blurгүйгээр дээр нь
+      if (world.viewer.visible) {
+        renderer.autoClear = false;
+        renderer.clearDepth();
+        renderer.render(world.viewerScene, camera);
+        renderer.autoClear = true;
+      }
+    } else {
+      renderer.setRenderTarget(null);
+      renderer.render(scene, camera);
+    }
+  }
 
   /* ---------- nav ---------- */
   STATIONS.forEach((s, i) => {
@@ -551,13 +503,11 @@ async function boot() {
     b.className = 'dot';
     b.title = s.label;
     b.setAttribute('aria-label', s.label);
-    b.addEventListener('click', () => entered && goStation(i));
+    b.addEventListener('click', () => entered && state === 'exploring' && !busy && goStation(i));
     dotsEl.appendChild(b);
   });
   function updateNav() {
     [...dotsEl.children].forEach((d, i) => d.classList.toggle('active', i === current));
-    $('station-num').textContent = String(current + 1).padStart(2, '0');
-    $('station-name').textContent = STATIONS[current].label;
   }
   updateNav();
 
@@ -572,7 +522,6 @@ async function boot() {
     if (camTween) camTween.kill();
     controls.enabled = false;
 
-    // Шулуун биш: хажуу тийш ба дээш нуман муруй
     const dist = fromP.distanceTo(toP);
     const arcSide = Math.min(2.4, dist * 0.16);
     const arcUp = Math.min(1.5, dist * 0.1);
@@ -589,7 +538,6 @@ async function boot() {
     midT.y += Math.min(0.35, dist * 0.025);
     const tCurve = new THREE.QuadraticBezierCurve3(fromT, midT, toT);
 
-    // Close-up үед бага зэрэг zoom (fov буурна)
     const baseFov = aspect < 0.8 ? 52 : 44;
     const closeup = toP.distanceTo(toT) < 3.4;
     const fov0 = camera.fov;
@@ -607,7 +555,7 @@ async function boot() {
       onComplete: () => {
         camTween = null;
         camera.updateProjectionMatrix();
-        controls.enabled = true;
+        controls.enabled = state === 'exploring';
         controls.update();
         if (onDone) onDone();
       },
@@ -634,7 +582,6 @@ async function boot() {
     i = ((i % STATIONS.length) + STATIONS.length) % STATIONS.length;
     current = i;
     updateNav();
-    hideHint();
     const st = STATIONS[i];
     if (!st.final) {
       world.setFinal(false);
@@ -642,16 +589,14 @@ async function boot() {
       if (state === 'final') state = 'exploring';
       flyTo(st.pos, st.target, dur);
     } else {
-      // Галт уул эхэлж, камер холдож дуусмагц төгсгөлийн мессеж гарна
       enterFinal();
       flyTo(st.pos, st.target, Math.max(dur, 2.8), showFinale);
     }
   }
 
   goStationRef = goStation;
-  $('prev').addEventListener('click', () => entered && goStation(current - 1));
-  $('next').addEventListener('click', () => entered && goStation(current + 1));
-  controls.addEventListener('start', hideHint);
+  $('prev').addEventListener('click', () => entered && state === 'exploring' && !busy && goStation(current - 1));
+  $('next').addEventListener('click', () => entered && state === 'exploring' && !busy && goStation(current + 1));
 
   /* ---------- cover / enter ---------- */
   function enter(withMusic) {
@@ -661,7 +606,6 @@ async function boot() {
     cover.classList.add('hide');
     if (withMusic) setMusic(true);
     goStation(0, 3.8);
-    setTimeout(showHint, 4000);
   }
   $('enter').addEventListener('click', () => enter(true));
   $('enter-silent').addEventListener('click', () => enter(false));
@@ -669,7 +613,6 @@ async function boot() {
   musicBtn.addEventListener('click', () => {
     setMusic(!music.playing);
   });
-  // Товчны төлөв + progress bar дуутай синхрон (дуу тасрах, эхлэх үед)
   setInterval(() => {
     syncMusicBtn();
     updateSongModal();
@@ -715,14 +658,6 @@ async function boot() {
     return null;
   }
 
-  function openPhoto(i) {
-    openModal(photoHTML(i));
-  }
-  function openLetter() {
-    openModal(letterHTML());
-    startTypewriter();
-    startHearts();
-  }
   function openAdmin() {
     if (state !== 'admin' && !finale.hidden) {
       hideFinale();
@@ -731,10 +666,8 @@ async function boot() {
     state = 'admin';
     openModal(adminHTML());
   }
-
-  // Admin товч (topbar) + ?admin=1
   $('admin-btn').addEventListener('click', () => {
-    if (!entered) return;
+    if (!entered || busy || (state !== 'exploring' && state !== 'admin')) return;
     if (state === 'admin') closeModal();
     else openAdmin();
   });
@@ -744,70 +677,318 @@ async function boot() {
     }, 400);
   }
 
+  /* ================= PHOTO VIEWER (3D) ================= */
+  function viewerTargetPose() {
+    const fov = THREE.MathUtils.degToRad(camera.fov);
+    const d = 2.4;
+    const visH = 2 * d * Math.tan(fov / 2);
+    const visW = visH * aspect;
+    const vh = 612 / 512;
+    const sc = Math.min((visH * 0.74) / vh, visW * 0.78);
+    const dir = camera.getWorldDirection(new THREE.Vector3());
+    const pos = camera.position.clone().addScaledVector(dir, d);
+    return { pos, quat: camera.quaternion.clone(), scale: sc };
+  }
+
+  function placeViewerInFront() {
+    const to = viewerTargetPose();
+    world.viewer.position.copy(to.pos);
+    world.viewer.quaternion.copy(to.quat);
+    world.viewer.scale.setScalar(to.scale);
+  }
+
+  function openPhotoView(index) {
+    if (state !== 'exploring' || busy || !modal.hidden || !entered) return;
+    const entry = world.photoEntry(index);
+    if (!entry) return;
+    state = 'photo';
+    busy = true;
+    photoView.index = index;
+    photoView.entry = entry;
+    photoView.phase = 'approach';
+    document.body.classList.add('viewing');
+    controls.enabled = false;
+    entry.root.userData.paused = true;
+    const pose = world.viewerPose(entry);
+    const camPos = pose.pos.clone().addScaledVector(pose.normal, 1.45);
+    camPos.y += 0.05;
+    flyTo(camPos.toArray(), pose.pos.toArray(), 1.25, () => {
+      if (state !== 'photo') return;
+      controls.enabled = false;
+      startLift();
+    });
+  }
+
+  function startLift() {
+    const entry = photoView.entry;
+    const from = world.viewerPose(entry);
+    world.setViewerPhoto(photoView.index);
+    const v = world.viewer;
+    const vh = 612 / 512;
+    v.visible = true;
+    v.position.copy(from.pos);
+    v.quaternion.copy(from.quat);
+    v.scale.setScalar(from.h / vh);
+    entry.root.visible = false;
+    if (!photoView.hidden.includes(entry)) photoView.hidden.push(entry);
+    blurTarget = 1;
+    photoView.phase = 'lift';
+    const to = viewerTargetPose();
+    const p0 = from.pos.clone();
+    const q0 = from.quat.clone();
+    const s0 = from.h / vh;
+    tween({
+      duration: 0.95,
+      ease: easeInOutCubic,
+      onUpdate: (k) => {
+        v.position.lerpVectors(p0, to.pos, k);
+        v.quaternion.copy(q0).slerp(to.quat, k);
+        v.scale.setScalar(s0 + (to.scale - s0) * k);
+      },
+      onComplete: () => {
+        photoView.phase = 'view';
+        busy = false;
+        viewerUI.hidden = false;
+        viewerUI.classList.add('show');
+      },
+    });
+  }
+
+  function stepPhoto(dir) {
+    if (state !== 'photo' || busy || photoView.phase !== 'view') return;
+    const n = PHOTOS.length;
+    if (n < 2) return;
+    busy = true;
+    photoView.phase = 'slide';
+    const nextIdx = (photoView.index + dir + n) % n;
+    const v = world.viewer;
+    const to = viewerTargetPose();
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    const p0 = v.position.clone();
+    const s0 = v.scale.x;
+    const pOut = to.pos.clone().addScaledVector(right, -dir * to.scale * 1.15);
+    tween({
+      duration: 0.24,
+      ease: easeInOutCubic,
+      onUpdate: (k) => {
+        v.position.lerpVectors(p0, pOut, k);
+        v.scale.setScalar(s0 + (to.scale * 0.72 - s0) * k);
+      },
+      onComplete: () => {
+        if (photoView.entry && !photoView.hidden.includes(photoView.entry)) {
+          photoView.entry.root.visible = false;
+          photoView.entry.root.userData.paused = true;
+          photoView.hidden.push(photoView.entry);
+        }
+        photoView.entry = world.photoEntry(nextIdx);
+        photoView.index = nextIdx;
+        world.setViewerPhoto(nextIdx);
+        const pIn = to.pos.clone().addScaledVector(right, dir * to.scale * 1.15);
+        v.position.copy(pIn);
+        v.scale.setScalar(to.scale * 0.72);
+        tween({
+          duration: 0.34,
+          ease: easeInOutCubic,
+          onUpdate: (k) => {
+            v.position.lerpVectors(pIn, to.pos, k);
+            v.scale.setScalar(to.scale * (0.72 + 0.28 * k));
+          },
+          onComplete: () => {
+            photoView.phase = 'view';
+            busy = false;
+          },
+        });
+      },
+    });
+  }
+
+  function closeViewer() {
+    if (state !== 'photo' || busy || photoView.phase !== 'view') return;
+    busy = true;
+    photoView.phase = 'closing';
+    viewerUI.classList.remove('show');
+    viewerUI.hidden = true;
+    blurTarget = 0;
+    const entry = photoView.entry;
+    const to = world.viewerPose(entry);
+    const v = world.viewer;
+    const vh = 612 / 512;
+    const p0 = v.position.clone();
+    const q0 = v.quaternion.clone();
+    const s0 = v.scale.x;
+    const s1 = to.h / vh;
+    flyTo(STATIONS[0].pos, STATIONS[0].target, 1.35);
+    tween({
+      duration: 0.72,
+      ease: easeInOutCubic,
+      onUpdate: (k) => {
+        v.position.lerpVectors(p0, to.pos, k);
+        v.quaternion.copy(q0).slerp(to.quat, k);
+        v.scale.setScalar(s0 + (s1 - s0) * k);
+      },
+      onComplete: () => {
+        v.visible = false;
+        for (const e of photoView.hidden) {
+          e.root.visible = true;
+          e.root.userData.paused = false;
+        }
+        photoView.hidden = [];
+        world.setViewerLight(camera.position, false);
+        state = 'exploring';
+        current = 0;
+        updateNav();
+        busy = false;
+        photoView.phase = 'idle';
+        photoView.entry = null;
+        document.body.classList.remove('viewing');
+      },
+    });
+  }
+
+  /* ================= LOVE LETTER (envelope) ================= */
+  function openLetterScene() {
+    if (state !== 'exploring' || busy || !modal.hidden || !entered) return;
+    state = 'letter';
+    busy = true;
+    document.body.classList.add('cinema');
+    controls.enabled = false;
+    flyTo(FOCUS.letter.pos, FOCUS.letter.target, 1.15, () => {
+      if (state !== 'letter') return;
+      world.openEnvelope(() => {
+        if (state !== 'letter') return;
+        flyTo(FOCUS.letterClose.pos, FOCUS.letterClose.target, 0.85, () => {
+          if (state !== 'letter') return;
+          controls.enabled = false;
+          letterBody.innerHTML = LETTER.paragraphs.map((p) => `<p data-type>${esc(p)}</p>`).join('');
+          letterLayer.hidden = false;
+          void letterLayer.offsetWidth;
+          letterLayer.classList.add('show');
+          const nodes = [...letterBody.querySelectorAll('[data-type]')];
+          startTyping(nodes);
+          startHearts(letterLayer.querySelector('.letter-hearts'));
+          uiBack.hidden = false;
+          busy = false;
+        });
+      });
+    });
+  }
+
+  function closeLetterScene() {
+    if (state !== 'letter' || busy) return;
+    busy = true;
+    finishTyping();
+    stopTyping();
+    stopHearts();
+    letterLayer.classList.remove('show');
+    letterLayer.hidden = true;
+    uiBack.hidden = true;
+    world.closeEnvelope(() => {
+      if (state !== 'letter') return;
+      flyTo(STATIONS[0].pos, STATIONS[0].target, 1.3, () => {
+        state = 'exploring';
+        current = 0;
+        updateNav();
+        busy = false;
+        document.body.classList.remove('cinema');
+      });
+    });
+  }
+
+  /* ================= CALENDAR (12 сарын 31) ================= */
+  function openCalendarScene() {
+    if (state !== 'exploring' || busy || !modal.hidden || !entered) return;
+    state = 'calendar';
+    busy = true;
+    document.body.classList.add('cinema');
+    controls.enabled = false;
+    flyTo(FOCUS.calendar.pos, FOCUS.calendar.target, 1.2, () => {
+      if (state !== 'calendar') return;
+      controls.enabled = false;
+      world.openCalendar(() => {
+        if (state !== 'calendar') return;
+        calCaption.textContent = CALENDAR.text;
+        calLayer.hidden = false;
+        void calLayer.offsetWidth;
+        calLayer.classList.add('show');
+        startTyping([calCaption], null, 42);
+        uiBack.hidden = false;
+        busy = false;
+      });
+    });
+  }
+
+  function closeCalendarScene() {
+    if (state !== 'calendar' || busy) return;
+    busy = true;
+    finishTyping();
+    stopTyping();
+    calLayer.classList.remove('show');
+    calLayer.hidden = true;
+    uiBack.hidden = true;
+    world.closeCalendar(() => {
+      if (state !== 'calendar') return;
+      flyTo(STATIONS[0].pos, STATIONS[0].target, 1.2, () => {
+        state = 'exploring';
+        current = 0;
+        updateNav();
+        busy = false;
+        document.body.classList.remove('cinema');
+      });
+    });
+  }
+
+  /* ---------- entry click ---------- */
   function onEntryClick(entry) {
-    hideHint();
+    if (state !== 'exploring' || busy || !modal.hidden) return;
     if (entry.kind === 'photo') {
-      state = 'memories';
-      flyTo(STATIONS[2].pos, STATIONS[2].target, 1.5);
-      openPhoto(entry.index);
-    } else if (entry.kind === 'gift') {
-      state = 'gift';
-      flyTo(FOCUS.gift.pos, FOCUS.gift.target, 1.6);
-      const first = world.openGift();
-      if (first) {
-        setTimeout(() => {
-          if (state === 'gift' && modal.hidden) openLetter();
-        }, 1500);
-      } else {
-        openLetter();
-      }
+      openPhotoView(entry.index);
+    } else if (entry.kind === 'letter') {
+      openLetterScene();
+    } else if (entry.kind === 'calendar') {
+      openCalendarScene();
     } else if (entry.kind === 'ball') {
       state = 'ball';
+      busy = true;
       world.glowBall();
-      flyTo(FOCUS.ball.pos, FOCUS.ball.target, 1.6);
-      setTimeout(() => {
-        if (state === 'ball') openModal(ballHTML());
-      }, 750);
+      flyTo(FOCUS.ball.pos, FOCUS.ball.target, 1.5, () => {
+        if (state === 'ball') {
+          openModal(ballHTML());
+          busy = false;
+        }
+      });
     } else if (entry.kind === 'jar') {
       state = 'jar';
-      flyTo(FOCUS.jar.pos, FOCUS.jar.target, 1.6);
-      world.openJar();
-      setTimeout(() => {
-        if (state === 'jar') openModal(jarHTML());
-      }, 1050);
-    } else if (entry.kind === 'cake') {
-      state = 'cake';
-      flyTo(FOCUS.cake.pos, FOCUS.cake.target, 1.6);
-      setTimeout(() => {
-        if (state === 'cake') openModal(cakeHTML(world.cakeBlown ? world.cakeBlown() : false));
-      }, 500);
+      busy = true;
+      flyTo(FOCUS.jar.pos, FOCUS.jar.target, 1.5, () => {
+        if (state === 'jar') {
+          world.openJar();
+          setTimeout(() => {
+            if (state === 'jar') {
+              openModal(jarHTML());
+              busy = false;
+            }
+          }, 520);
+        }
+      });
     } else if (entry.kind === 'camera') {
       state = 'camera';
-      flyTo(FOCUS.camera.pos, FOCUS.camera.target, 1.5);
-      setTimeout(() => {
-        if (state === 'camera') openModal(cameraHTML('view'));
-      }, 450);
-    } else if (entry.kind === 'calendar') {
-      state = 'calendar';
-      world.pulseCalendar();
-      flyTo(FOCUS.calendar.pos, FOCUS.calendar.target, 1.5);
-      setTimeout(() => {
-        if (state === 'calendar') openModal(calendarHTML());
-      }, 450);
-    } else if (entry.kind === 'book') {
-      state = 'book';
-      flyTo(FOCUS.book.pos, FOCUS.book.target, 1.5);
-      world.openBook();
-      setTimeout(() => {
-        if (state === 'book') openModal(bookHTML());
-      }, 850);
+      busy = true;
+      flyTo(FOCUS.camera.pos, FOCUS.camera.target, 1.4, () => {
+        if (state === 'camera') {
+          openModal(cameraHTML('view'));
+          busy = false;
+        }
+      });
     } else if (entry.kind === 'cassette') {
       state = 'cassette';
-      flyTo(FOCUS.cassette.pos, FOCUS.cassette.target, 1.5);
-      setMusic(true);
-      setTimeout(() => {
-        if (state === 'cassette') openModal(songHTML());
-      }, 450);
+      busy = true;
+      flyTo(FOCUS.cassette.pos, FOCUS.cassette.target, 1.4, () => {
+        if (state === 'cassette') {
+          setMusic(true);
+          openModal(songHTML());
+          busy = false;
+        }
+      });
     }
   }
 
@@ -820,7 +1001,7 @@ async function boot() {
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
     const held = performance.now() - down.t;
     down = null;
-    if (moved > 8 || held > 700 || !entered || !modal.hidden) return;
+    if (moved > 8 || held > 700 || !entered || !modal.hidden || state !== 'exploring' || busy) return;
     setPointer(e);
     const entry = pick();
     if (entry) onEntryClick(entry);
@@ -831,6 +1012,16 @@ async function boot() {
   canvas.addEventListener('pointerleave', () => {
     pointer.set(-10, -10);
   });
+
+  /* ---------- viewer / overlay buttons ---------- */
+  $('viewer-prev').addEventListener('click', () => stepPhoto(-1));
+  $('viewer-next').addEventListener('click', () => stepPhoto(1));
+  $('viewer-close').addEventListener('click', () => closeViewer());
+  uiBack.addEventListener('click', () => {
+    if (state === 'letter') closeLetterScene();
+    else if (state === 'calendar') closeCalendarScene();
+  });
+  letterSheet.addEventListener('click', () => finishTyping());
 
   /* ---------- modal events ---------- */
   modal.addEventListener('click', (e) => {
@@ -849,30 +1040,6 @@ async function boot() {
       else setMusic(!music.playing);
       syncMusicBtn();
       updateSongModal();
-      return;
-    }
-    if (e.target.closest('[data-letter="skip"]')) {
-      finishTypewriter();
-      return;
-    }
-    const cBtn = e.target.closest('[data-cake]');
-    if (cBtn) {
-      const act = cBtn.dataset.cake;
-      if (act === 'blow') {
-        const first = world.blowCandles();
-        modalBody.querySelectorAll('.cflame').forEach((f, i) => setTimeout(() => f.classList.add('out'), 100 + i * 160));
-        const st = modalBody.querySelector('#cake-state');
-        if (st) st.textContent = first ? 'Фүүү… ✦' : 'Хүсэл аль хэдийн биелсэн ✦';
-        cBtn.disabled = true;
-        cBtn.classList.remove('on');
-        burstConfetti();
-        setTimeout(() => {
-          if (state === 'cake' && !modal.hidden) openModal(cakeHTML(true));
-        }, first ? 2000 : 500);
-      } else if (act === 'fireworks') {
-        closeModal();
-        goStation(5);
-      }
       return;
     }
     const sBtn = e.target.closest('[data-snap]');
@@ -907,7 +1074,6 @@ async function boot() {
         document.querySelector('.cover-title').textContent = SETTINGS.name;
         document.querySelector('.cover-sub').textContent = SETTINGS.coverSub;
         document.querySelector('.cover-eyebrow').textContent = SETTINGS.eyebrow;
-        document.querySelector('.brand-sub').textContent = SETTINGS.name;
         document.title = `Our Little World — ${SETTINGS.name}`;
         $('enter').textContent = SETTINGS.enterLabel;
         $('enter-silent').textContent = SETTINGS.silentLabel;
@@ -941,12 +1107,6 @@ async function boot() {
       }
       return;
     }
-    const btn = e.target.closest('[data-photo]');
-    if (btn) {
-      const v = btn.dataset.photo;
-      if (v === 'all') openModal(galleryHTML());
-      else openPhoto(parseInt(v, 10));
-    }
   });
 
   modal.addEventListener('change', (e) => {
@@ -971,13 +1131,21 @@ async function boot() {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (!modal.hidden) closeModal();
+      else if (state === 'photo') closeViewer();
+      else if (state === 'letter') closeLetterScene();
+      else if (state === 'calendar') closeCalendarScene();
       else if (!finale.hidden) {
         hideFinale();
         state = 'exploring';
       }
       return;
     }
-    if (!modal.hidden || !entered) return;
+    if (state === 'photo') {
+      if (e.key === 'ArrowRight') stepPhoto(1);
+      if (e.key === 'ArrowLeft') stepPhoto(-1);
+      return;
+    }
+    if (!modal.hidden || !entered || state !== 'exploring' || busy) return;
     if (e.key === 'ArrowRight') goStation(current + 1);
     if (e.key === 'ArrowLeft') goStation(current - 1);
   });
@@ -992,6 +1160,8 @@ async function boot() {
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w, h);
+    resizeBlur();
+    if (photoView.phase === 'view') placeViewerInFront();
     world.resizeSky();
   }
   window.addEventListener('resize', onResize);
@@ -1006,44 +1176,58 @@ async function boot() {
     const t = clock.elapsedTime;
 
     updateTweens(dt);
-    if (controls.enabled) controls.update();
+    blurNow += (blurTarget - blurNow) * Math.min(1, dt * 6);
+    if (blurNow < 0.002 && blurTarget === 0) blurNow = 0;
+    if (controls.enabled && state === 'exploring') controls.update();
     world.setCassetteSpin(music.playing);
     world.update(dt, t);
+
+    if (state === 'photo' && photoView.phase !== 'idle') {
+      const dir = camera.getWorldDirection(new THREE.Vector3());
+      const lp = camera.position.clone().addScaledVector(dir, 1.1);
+      lp.y += 0.35;
+      world.setViewerLight(lp, true);
+      if (photoView.phase === 'view') placeViewerInFront();
+    } else {
+      world.setViewerLight(camera.position, false);
+    }
 
     hoverAcc += dt;
     if (hoverAcc > 0.05) {
       hoverAcc = 0;
-      const canHover = entered && modal.hidden && controls.enabled;
+      const canHover = entered && state === 'exploring' && modal.hidden && controls.enabled && !busy;
       hovered = canHover ? pick() : null;
       canvas.classList.toggle('pointing', !!hovered);
       for (const e of world.interactives) e.hovering = e === hovered;
     }
 
-    renderer.render(scene, camera);
+    renderToScreen();
   }
 
   /* ---------- go ---------- */
-  renderer.render(scene, camera); // эхний кадр (cover ард)
+  renderer.render(scene, camera);
   loader.classList.add('done');
-  // Тест хийхэд хялбар байлгах: (sx, sy) нь 0..1 дэлгэцийн координат
+
   function clickAt(sx, sy) {
     pointer.set(sx * 2 - 1, -(sy * 2 - 1));
     const e = pick();
     if (e) onEntryClick(e);
     return e ? e.kind : null;
   }
-  // Тестэд зориулж tween-үүдийг гараар урагшлуулах (rAF удаан үед)
   function advance(sec) {
     let left = sec;
     while (left > 0) {
       const d = Math.min(left, 0.05);
       updateTweens(d);
+      blurNow += (blurTarget - blurNow) * Math.min(1, d * 6);
+      if (blurNow < 0.002 && blurTarget === 0) blurNow = 0;
       world.update(d, (clock.elapsedTime += d));
       left -= d;
     }
-    renderer.render(scene, camera);
+    if (photoView.phase === 'view') placeViewerInFront();
+    renderToScreen();
   }
-  // Auto-start (screenshot/QA): ?go=0..5, ?focus=cassette, ?final=1, ?instant=1
+
   {
     const qp = new URLSearchParams(location.search);
     if (qp.has('go') || qp.has('focus') || qp.has('final') || qp.has('instant')) {
@@ -1055,7 +1239,7 @@ async function boot() {
         if (instant) flyTo(f.pos, f.target, 0.2);
         else setTimeout(() => flyTo(f.pos, f.target, 1.5), 2600);
       }
-      if (qp.has('final')) goStation(5, instant ? 0.2 : 2.8);
+      if (qp.has('final')) goStation(FINAL_STATION, instant ? 0.2 : 2.8);
       if (instant) {
         advance(6);
         if (qp.has('final')) advance(2.4);
@@ -1064,11 +1248,15 @@ async function boot() {
       }
     }
   }
+
   window.__world = {
     goStation,
     STATIONS,
-    openPhoto,
-    openLetter,
+    FOCUS,
+    PHOTOS,
+    openPhoto: openPhotoView,
+    openLetter: openLetterScene,
+    openCalendar: openCalendarScene,
     openAdmin,
     focus: flyTo,
     enterFinal,
@@ -1077,8 +1265,24 @@ async function boot() {
     entries: world.interactives,
     world,
     camera,
+    photoNext: () => stepPhoto(1),
+    photoPrev: () => stepPhoto(-1),
+    closeViewer,
+    closeLetter: closeLetterScene,
+    closeCalendar: closeCalendarScene,
+    finishTyping,
+    savePolaroid,
     get state() {
       return state;
+    },
+    get busy() {
+      return busy;
+    },
+    get photo() {
+      return { index: photoView.index, phase: photoView.phase, hidden: photoView.hidden.length };
+    },
+    get blur() {
+      return blurNow;
     },
   };
   frame();

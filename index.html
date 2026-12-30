@@ -18,24 +18,11 @@
     <div class="vignette"></div>
 
     <header class="topbar">
-      <div class="brand">
-        <span class="brand-name">Our Little World</span>
-        <span class="brand-dot">×</span>
-        <span class="brand-sub">Халуун</span>
-      </div>
       <div class="top-actions">
         <button id="admin-btn" class="icon-btn" aria-label="Admin тохиргоо" title="Admin тохиргоо">⚙</button>
         <button id="music-btn" class="icon-btn" aria-label="Дуу асаах эсвэл унтраах" aria-pressed="false">♪</button>
       </div>
     </header>
-
-    <div class="station-tag">
-      <span id="station-num">01</span>
-      <i></i>
-      <span id="station-name">Ертөнц</span>
-    </div>
-
-    <div class="hint" id="hint">Чирж эргүүлэх · Объект дээр дарж нээх</div>
 
     <div class="toast" id="toast" role="status"></div>
 
@@ -52,6 +39,26 @@
         <div id="modal-body"></div>
       </div>
     </div>
+
+    <div class="viewer-ui" id="viewer-ui" hidden>
+      <button class="viewer-arrow prev" id="viewer-prev" aria-label="Өмнөх зураг">‹</button>
+      <button class="viewer-arrow next" id="viewer-next" aria-label="Дараах зураг">›</button>
+      <button class="viewer-close" id="viewer-close" aria-label="Хаах">×</button>
+    </div>
+
+    <div class="letter-layer" id="letter-layer" hidden>
+      <div class="letter-hearts" aria-hidden="true"></div>
+      <div class="letter-sheet" id="letter-sheet">
+        <span class="wax" aria-hidden="true">♥</span>
+        <div class="letter-body" id="letter-body"></div>
+      </div>
+    </div>
+
+    <div class="cal-layer" id="cal-layer" hidden>
+      <p class="cal-caption" id="cal-caption"></p>
+    </div>
+
+    <button class="ui-back" id="ui-back" hidden aria-label="Буцах">‹ Буцах</button>
 
     <div class="cover" id="cover">
       <div class="cover-inner">

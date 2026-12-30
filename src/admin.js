@@ -1,10 +1,10 @@
 // Admin тохиргоо: контентыг код засахгүйгээр өөрчлөх жижиг самбар.
 // Өөрчлөлтүүд localStorage-д хадгалагдана. Export/Import JSON-оор зөөж болно.
-import { SETTINGS, PHOTOS, LETTER, FINAL, BALL, JAR, CAKE, CAMERA, SONG } from './data.js';
+import { SETTINGS, PHOTOS, LETTER, FINAL, BALL, JAR, CAMERA, SONG } from './data.js';
 
 const KEY = 'hulan_admin_v1';
 
-export const ROOT = { SETTINGS, PHOTOS, LETTER, FINAL, BALL, JAR, CAKE, CAMERA, SONG };
+export const ROOT = { SETTINGS, PHOTOS, LETTER, FINAL, BALL, JAR, CAMERA, SONG };
 
 export const FIELDS = [
   { group: 'Ерөнхий', rows: [
@@ -17,11 +17,7 @@ export const FIELDS = [
     { path: 'SETTINGS.silentLabel', label: 'Чимээгүй товч', type: 'text' },
   ] },
   { group: 'Хайрын захиа', rows: [
-    { path: 'LETTER.eyebrow', label: 'Дээд гарчиг', type: 'text' },
-    { path: 'LETTER.title', label: 'Гарчиг', type: 'text' },
-    { path: 'LETTER.hello', label: 'Мэндчилгээ', type: 'text' },
     { path: 'LETTER.paragraphs', label: 'Захидлын догол мөр (мөр бүр нэг догол мөр)', type: 'lines' },
-    { path: 'LETTER.sign', label: 'Гарын үсэг', type: 'text' },
   ] },
   { group: 'Төгсгөл', rows: [
     { path: 'FINAL.eyebrow', label: 'Дээд гарчиг', type: 'text' },
@@ -37,11 +33,6 @@ export const FIELDS = [
     { path: 'BALL.text', label: 'Бөмбөлөг · мессеж', type: 'area' },
     { path: 'JAR.title', label: 'Сав · гарчиг', type: 'text' },
     { path: 'JAR.text', label: 'Сав · мессеж', type: 'area' },
-    { path: 'CAKE.title', label: 'Бялуу · гарчиг', type: 'text' },
-    { path: 'CAKE.wish', label: 'Бялуу · хүсэл', type: 'area' },
-    { path: 'CAKE.blow', label: 'Бялуу · товч', type: 'text' },
-    { path: 'CAKE.blown', label: 'Бялуу · хүсэл биелсэн текст', type: 'text' },
-    { path: 'CAKE.fireworks', label: 'Бялуу · салют товч', type: 'text' },
     { path: 'CAMERA.title', label: 'Камер · гарчиг', type: 'text' },
     { path: 'CAMERA.hint', label: 'Камер · заавар', type: 'text' },
     { path: 'CAMERA.caption', label: 'Камер · зураг дээрх бичиг', type: 'text' },

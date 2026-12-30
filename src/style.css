@@ -1382,3 +1382,278 @@ button {
     font-size: 14.5px;
   }
 }
+
+/* ================= reel 2: gallery viewer, letter sheet, calendar caption ================= */
+.topbar {
+  justify-content: flex-end;
+}
+
+body.viewing .topbar,
+body.viewing .nav,
+body.cinema .nav,
+body.cinema .topbar {
+  opacity: 0;
+  pointer-events: none;
+}
+body.viewing .topbar *,
+body.viewing .nav *,
+body.cinema .nav *,
+body.cinema .topbar * {
+  pointer-events: none;
+}
+.topbar,
+.nav {
+  transition: opacity 0.4s ease;
+}
+
+/* ---------- photo viewer UI ---------- */
+.viewer-ui {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.viewer-ui[hidden] {
+  display: none;
+}
+.viewer-ui.show {
+  opacity: 1;
+}
+.viewer-arrow,
+.viewer-close {
+  position: absolute;
+  pointer-events: auto;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(16, 12, 34, 0.45);
+  color: #fff6ee;
+  font-size: 30px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: background 0.2s, transform 0.2s;
+}
+.viewer-arrow:hover,
+.viewer-close:hover {
+  background: rgba(255, 143, 176, 0.28);
+}
+.viewer-arrow {
+  top: 50%;
+  transform: translateY(-50%);
+}
+.viewer-arrow.prev {
+  left: max(14px, 3vw);
+}
+.viewer-arrow.next {
+  right: max(14px, 3vw);
+}
+.viewer-close {
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, 2.4vw);
+  font-size: 24px;
+}
+
+/* ---------- love letter overlay (paper, no card) ---------- */
+.letter-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: grid;
+  place-items: center;
+  padding: 64px 16px 36px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+.letter-layer[hidden] {
+  display: none;
+}
+.letter-layer.show {
+  opacity: 1;
+}
+.letter-layer .letter-hearts {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+}
+.letter-sheet {
+  position: relative;
+  z-index: 1;
+  width: min(560px, 100%);
+  max-height: min(80vh, 740px);
+  overflow-y: auto;
+  pointer-events: auto;
+  padding: 40px 32px 30px;
+  border-radius: 12px;
+  background:
+    linear-gradient(180deg, transparent 32.6%, rgba(140, 90, 110, 0.16) 33%, rgba(255, 255, 255, 0.4) 33.4%, transparent 34%),
+    linear-gradient(180deg, transparent 65.6%, rgba(140, 90, 110, 0.14) 66%, rgba(255, 255, 255, 0.36) 66.4%, transparent 67%),
+    linear-gradient(170deg, #fff7ee 0%, #ffeceb 48%, #ffdfe6 100%);
+  color: #5a2438;
+  box-shadow:
+    0 26px 60px rgba(0, 0, 0, 0.55),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.65),
+    inset 0 0 70px rgba(255, 190, 200, 0.28);
+  transform: translateY(14px) scale(0.97);
+  transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(190, 100, 130, 0.5) transparent;
+}
+.letter-layer.show .letter-sheet {
+  transform: translateY(0) scale(1);
+}
+.letter-sheet::-webkit-scrollbar {
+  width: 6px;
+}
+.letter-sheet::-webkit-scrollbar-thumb {
+  background: rgba(190, 100, 130, 0.5);
+  border-radius: 999px;
+}
+.letter-sheet .wax {
+  position: absolute;
+  left: 50%;
+  top: -20px;
+  transform: translateX(-50%);
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ff7b93, #d8203f 70%);
+  color: #ffe9ee;
+  font-size: 18px;
+  box-shadow: 0 4px 12px rgba(160, 20, 50, 0.5);
+  animation: waxPulse 2.6s ease-in-out infinite;
+}
+.letter-body p {
+  margin: 0 0 16px;
+  font-family: var(--font-hand);
+  font-size: clamp(22px, 2.6vw, 27px);
+  font-weight: 600;
+  line-height: 1.42;
+  text-align: left;
+  color: #5a2438;
+}
+.letter-body p:last-child {
+  margin-bottom: 0;
+  color: #b02a54;
+}
+.letter-body [data-type].typing::after {
+  content: '▍';
+  margin-left: 1px;
+  color: #c0305a;
+  animation: caret 0.8s steps(2) infinite;
+}
+
+/* ---------- calendar caption ---------- */
+.cal-layer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 96px;
+  z-index: 25;
+  display: flex;
+  justify-content: center;
+  padding: 0 20px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+.cal-layer[hidden] {
+  display: none;
+}
+.cal-layer.show {
+  opacity: 1;
+}
+.cal-caption {
+  margin: 0;
+  max-width: 720px;
+  text-align: center;
+  font-family: var(--font-hand);
+  font-size: clamp(28px, 4.4vw, 46px);
+  font-weight: 700;
+  line-height: 1.15;
+  color: #ffe9ef;
+  text-shadow: 0 0 24px rgba(255, 110, 150, 0.85), 0 2px 14px rgba(0, 0, 0, 0.75);
+}
+.cal-caption.typing::after {
+  content: '▍';
+  margin-left: 2px;
+  color: #ffb3c8;
+  animation: caret 0.8s steps(2) infinite;
+}
+
+/* ---------- back button ---------- */
+.ui-back {
+  position: fixed;
+  top: max(18px, env(safe-area-inset-top));
+  left: 18px;
+  z-index: 36;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--glass);
+  color: var(--cream);
+  font: 700 13px var(--font-ui);
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: background 0.2s;
+}
+.ui-back:hover {
+  background: rgba(255, 143, 176, 0.24);
+}
+.ui-back[hidden] {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .letter-sheet {
+    padding: 30px 20px 22px;
+    max-height: 74vh;
+  }
+  .letter-body p {
+    font-size: 21px;
+    line-height: 1.4;
+  }
+  .viewer-arrow,
+  .viewer-close {
+    width: 42px;
+    height: 42px;
+    font-size: 26px;
+  }
+  .cal-layer {
+    bottom: 86px;
+  }
+  .ui-back {
+    top: max(12px, env(safe-area-inset-top));
+    left: 12px;
+    padding: 8px 13px;
+  }
+}
+
+body.viewing .topbar,
+body.viewing .nav,
+body.cinema .nav,
+body.cinema .topbar {
+  visibility: hidden;
+}
+
+/* overlay нь шууд харагдана; хөдөлгөөн нь 3D дээр */
+.letter-layer,
+.cal-layer {
+  opacity: 1;
+}
+.letter-sheet {
+  opacity: 1;
+}
