@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="mn">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Our Little World — Хулан</title>
+    <meta name="description" content="Хуланд зориулсан 3D дурсамжийн ертөнц." />
+    <meta name="theme-color" content="#05060f" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script type="module" crossorigin src="./assets/index-Bmb5khTj.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-ChWQP2M_.css">
+  </head>
+  <body>
+    <canvas id="scene" aria-label="3D ертөнц"></canvas>
+    <div class="vignette"></div>
+
+    <header class="topbar">
+      <div class="top-actions">
+        <button id="admin-btn" class="icon-btn" aria-label="Admin тохиргоо" title="Admin тохиргоо">⚙</button>
+        <button id="music-btn" class="icon-btn" aria-label="Дуу асаах эсвэл унтраах" aria-pressed="false">♪</button>
+      </div>
+    </header>
+
+    <div class="toast" id="toast" role="status"></div>
+    <div class="hint hide" id="hint">Чирж эргүүлээрэй · Объект дээр дарж нээнэ</div>
+
+    <nav class="nav" aria-label="Хэсгүүд">
+      <button id="prev" class="nav-arrow" aria-label="Өмнөх">‹</button>
+      <div class="dots" id="dots"></div>
+      <button id="next" class="nav-arrow" aria-label="Дараах">›</button>
+    </nav>
+
+    <div class="modal" id="modal" hidden>
+      <div class="modal-backdrop" data-close></div>
+      <div class="modal-card" role="dialog" aria-modal="true">
+        <button class="modal-close" data-close aria-label="Хаах">×</button>
+        <div id="modal-body"></div>
+      </div>
+    </div>
+
+    <div class="viewer-ui" id="viewer-ui" hidden>
+      <button class="viewer-arrow prev" id="viewer-prev" aria-label="Өмнөх зураг">‹</button>
+      <button class="viewer-arrow next" id="viewer-next" aria-label="Дараах зураг">›</button>
+      <button class="viewer-close" id="viewer-close" aria-label="Хаах">×</button>
+    </div>
+
+    <div class="letter-layer" id="letter-layer" hidden>
+      <div class="letter-hearts" aria-hidden="true"></div>
+      <div class="letter-sheet" id="letter-sheet">
+        <span class="wax" aria-hidden="true">♥</span>
+        <div class="letter-body" id="letter-body"></div>
+      </div>
+    </div>
+
+    <div class="cal-layer" id="cal-layer" hidden>
+      <p class="cal-caption" id="cal-caption"></p>
+    </div>
+
+    <div class="cover" id="cover">
+      <div class="cover-inner">
+        <p class="cover-eyebrow">Our Little World</p>
+        <h1 class="cover-title">Хулан</h1>
+        <p class="cover-sub">12-р сарын 31 · Хамтдаа нэг жил болсон ойн баяр</p>
+        <div class="cover-actions">
+          <button id="enter" class="btn-primary">Ертөнц рүү орох</button>
+          <button id="enter-silent" class="btn-ghost">Чимээгүйгээр</button>
+        </div>
+        <p class="cover-help">Орох товч хөгжим асаана · Чимээгүйгээр товч хөгжимгүй орно</p>
+        <p class="cover-note">🎧 Чихэвч зүүвэл илүү сайхан</p>
+      </div>
+    </div>
+
+    <div class="finale" id="finale" hidden>
+      <div class="finale-inner">
+        <p class="finale-eyebrow" id="finale-eyebrow"></p>
+        <h2 class="finale-names"><span id="finale-a"></span><i>♥</i><span id="finale-b"></span></h2>
+        <p class="finale-title" id="finale-title"></p>
+        <p class="finale-text" id="finale-text"></p>
+        <div class="finale-actions">
+          <button id="finale-replay" class="btn-primary"></button>
+          <button id="finale-close" class="btn-ghost"></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="loader" id="loader">Ачаалж байна…</div>
+
+  </body>
+</html>
